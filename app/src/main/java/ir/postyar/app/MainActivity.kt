@@ -985,7 +985,7 @@ private fun PerformanceScreen(
                             Text(dateLabel, fontWeight = FontWeight.SemiBold, color = PostNavy)
                             Text("مدت: $durationLabel  •  کل: ${record.totalCount}  •  تحویل: ${record.deliveredCount}  •  ناموفق: ${record.failedCount}  •  باقی‌مانده: ${record.pendingCount}", color = MutedText, style = MaterialTheme.typography.bodySmall)
                         }
-                        if (record != shiftHistory.take(10).last()) HorizontalDivider(color = Color(0xFFE8ECF3))
+                        if (record != shiftHistory.take(10).last()) Surface(color = Color(0xFFE8ECF3), modifier = Modifier.fillMaxWidth().height(1.dp)) {}
                     }
                 }
             }
