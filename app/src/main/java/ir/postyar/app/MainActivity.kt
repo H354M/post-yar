@@ -61,7 +61,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -153,13 +152,6 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
     val scope = rememberCoroutineScope()
     val deliveries by parcelDao.observeAll().collectAsState(initial = emptyList())
 
-    LaunchedEffect(Unit) {
-        if (parcelDao.count() == 0) {
-            parcelDao.insert(Delivery(recipient = "علی رضایی", address = "کرمانشاه، خیابان مدرس، کوچه بهار", trackingCode = "PY-1405-001", phone = "09120000001"))
-            parcelDao.insert(Delivery(recipient = "مریم احمدی", address = "کرمانشاه، بلوار طاق‌بستان، پلاک ۲۴", trackingCode = "PY-1405-002", phone = "09120000002"))
-            parcelDao.insert(Delivery(recipient = "رضا کریمی", address = "کرمانشاه، شهرک الهیه، خیابان سوم", trackingCode = "PY-1405-003", phone = "09120000003"))
-        }
-    }
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedFilter by remember { mutableStateOf("همه") }
     var searchQuery by remember { mutableStateOf("") }
@@ -608,6 +600,7 @@ private fun DeliveryCard(
         "عدم تحویل" -> Color(0xFFB33D48)
         else -> WarningOrange
     }
+    var pendingStatus by remember(delivery.id) { mutableStateOf<String?>(null) }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -658,7 +651,7 @@ private fun DeliveryCard(
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = onDelivered,
+                            onClick = { pendingStatus = "تحویل شد" },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen)
@@ -667,7 +660,7 @@ private fun DeliveryCard(
                             Spacer(Modifier.width(5.dp))
                             Text("تحویل شد")
                         }
-                        OutlinedButton(onClick = onNotDelivered, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                        OutlinedButton(onClick = { pendingStatus = "عدم تحویل" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
                             Icon(Icons.Outlined.Cancel, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(5.dp))
                             Text("عدم تحویل")
@@ -683,6 +676,27 @@ private fun DeliveryCard(
             }
         }
     }
+    pendingStatus?.let { nextStatus ->
+        AlertDialog(
+            onDismissRequest = { pendingStatus = null },
+            title = { Text(if (nextStatus == "تحویل شد") "تأیید تحویل مرسوله" else "تأیید عدم تحویل") },
+            text = {
+                Text(
+                    if (nextStatus == "تحویل شد")
+                        "آیا مرسوله با کد ${delivery.trackingCode} واقعاً به گیرنده تحویل داده شد؟"
+                    else
+                        "آیا از ثبت وضعیت عدم تحویل برای مرسوله ${delivery.trackingCode} اطمینان دارید؟"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (nextStatus == "تحویل شد") onDelivered() else onNotDelivered()
+                    pendingStatus = null
+                }) { Text("بله، تأیید می‌کنم") }
+            },
+            dismissButton = { TextButton(onClick = { pendingStatus = null }) { Text("بازگشت") } }
+        )
+    }
 }
 
 @Composable
@@ -696,6 +710,6 @@ private fun PerformanceScreen(modifier: Modifier, total: Int, pending: Int, deli
             StatCard("عدم تحویل", failed.toString(), Color(0xFFFFE8E8), Color(0xFFB33D48), Modifier.weight(1f))
         }
         StatCard("باقی‌مانده برای توزیع", pending.toString(), Color(0xFFFFF1DB), WarningOrange, Modifier.fillMaxWidth())
-        Text("توجه: این گزارش فعلاً فقط بر اساس اطلاعات همین اجرای برنامه است؛ با اضافه شدن پایگاه داده، آمار پس از بستن برنامه نیز حفظ می‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+        Text("این آمار از مرسولات ذخیره‌شده روی همین دستگاه محاسبه می‌شود و هنوز با سامانه مرکزی پست همگام‌سازی نمی‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
     }
 }
