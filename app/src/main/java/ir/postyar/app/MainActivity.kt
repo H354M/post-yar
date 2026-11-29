@@ -158,6 +158,8 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
     var searchQuery by remember { mutableStateOf("") }
     var employeeCode by remember { mutableStateOf(context.getSharedPreferences("postyar_session", android.content.Context.MODE_PRIVATE).getString("employee_code", "").orEmpty()) }
     var isLoggedIn by remember { mutableStateOf(employeeCode.isNotBlank()) }
+    val shiftPrefs = remember { context.getSharedPreferences("postyar_shift", android.content.Context.MODE_PRIVATE) }
+    var shiftStartedAt by remember { mutableStateOf(shiftPrefs.getLong("started_at", 0L).takeIf { it > 0L }) }
 
     if (!isLoggedIn) {
         LoginScreen(onLogin = { code ->
@@ -343,7 +345,20 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 pending = pending,
                 delivered = delivered,
                 failed = failed,
-                employeeCode = employeeCode
+                employeeCode = employeeCode,
+                shiftStartedAt = shiftStartedAt,
+                onShiftToggle = {
+                    if (shiftStartedAt == null) {
+                        val started = System.currentTimeMillis()
+                        shiftPrefs.edit().putLong("started_at", started).apply()
+                        shiftStartedAt = started
+                        Toast.makeText(context, "مأموریت توزیع آغاز شد", Toast.LENGTH_SHORT).show()
+                    } else {
+                        shiftPrefs.edit().remove("started_at").apply()
+                        shiftStartedAt = null
+                        Toast.makeText(context, "مأموریت پایان یافت", Toast.LENGTH_SHORT).show()
+                    }
+                }
             )
         }
         }
@@ -828,10 +843,50 @@ private fun DeliveryCard(
 }
 
 @Composable
-private fun PerformanceScreen(modifier: Modifier, total: Int, pending: Int, delivered: Int, failed: Int, employeeCode: String) {
+private fun PerformanceScreen(
+    modifier: Modifier,
+    total: Int,
+    pending: Int,
+    delivered: Int,
+    failed: Int,
+    employeeCode: String,
+    shiftStartedAt: Long?,
+    onShiftToggle: () -> Unit
+) {
+    val shiftTime = shiftStartedAt?.let {
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date(it))
+    }
     Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("گزارش عملکرد امروز", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("خلاصه وضعیت مرسولات ثبت‌شده روی این دستگاه", color = MutedText, style = MaterialTheme.typography.bodyMedium)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("مأموریت توزیع", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PostNavy)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("وضعیت مأموریت", color = MutedText)
+                    Text(if (shiftStartedAt == null) "شروع نشده" else "در حال انجام", color = if (shiftStartedAt == null) WarningOrange else SuccessGreen, fontWeight = FontWeight.Bold)
+                }
+                if (shiftTime != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("ساعت شروع", color = MutedText)
+                        Text(shiftTime, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Button(
+                    onClick = onShiftToggle,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (shiftStartedAt == null) PostBlue else Color(0xFFB33D48))
+                ) {
+                    Text(if (shiftStartedAt == null) "شروع مأموریت توزیع" else "پایان مأموریت")
+                }
+                Text("وضعیت مأموریت روی همین دستگاه ذخیره می‌شود؛ ثبت رسمی شیفت پس از اتصال به سامانه مرکزی فعال خواهد شد.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
