@@ -916,9 +916,66 @@ private fun PerformanceScreen(
     val shiftFailed = shiftDeliveries.count { it.status == "عدم تحویل" }
     val shiftProgress = if (shiftDeliveries.isEmpty()) 0f else (shiftDelivered + shiftFailed).toFloat() / shiftDeliveries.size
     var selectedShiftRecord by remember { mutableStateOf<ShiftRecord?>(null) }
+    var reportPeriod by remember { mutableStateOf("روزانه") }
+    val reportCalendar = java.util.Calendar.getInstance()
+    reportCalendar.timeInMillis = System.currentTimeMillis()
+    reportCalendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+    reportCalendar.set(java.util.Calendar.MINUTE, 0)
+    reportCalendar.set(java.util.Calendar.SECOND, 0)
+    reportCalendar.set(java.util.Calendar.MILLISECOND, 0)
+    val todayStart = reportCalendar.timeInMillis
+    if (reportPeriod == "هفتگی") {
+        val daysSinceSaturday = (reportCalendar.get(java.util.Calendar.DAY_OF_WEEK) - java.util.Calendar.SATURDAY + 7) % 7
+        reportCalendar.add(java.util.Calendar.DAY_OF_MONTH, -daysSinceSaturday)
+    }
+    val reportStart = if (reportPeriod == "روزانه") todayStart else reportCalendar.timeInMillis
+    val periodShifts = shiftHistory.filter { (it.endedAt ?: it.startedAt) in reportStart..System.currentTimeMillis() }
+    val reportTotal = periodShifts.sumOf { it.totalCount }
+    val reportDelivered = periodShifts.sumOf { it.deliveredCount }
+    val reportFailed = periodShifts.sumOf { it.failedCount }
+    val reportPending = periodShifts.sumOf { it.pendingCount }
+    val reportResolved = reportDelivered + reportFailed
+    val reportSuccessRate = if (reportResolved == 0) null else reportDelivered * 100 / reportResolved
+    val completedDurations = periodShifts.mapNotNull { record ->
+        record.endedAt?.let { (it - record.startedAt).coerceAtLeast(0L) }
+    }
+    val averageDurationMinutes = if (completedDurations.isEmpty()) null else completedDurations.average().toLong() / 60000L
     Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("گزارش عملکرد امروز", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("خلاصه وضعیت مرسولات ثبت‌شده روی این دستگاه", color = MutedText, style = MaterialTheme.typography.bodyMedium)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("گزارش دوره‌ای عملکرد", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PostNavy)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("روزانه", "هفتگی").forEach { period ->
+                        FilterChip(selected = reportPeriod == period, onClick = { reportPeriod = period }, label = { Text(period) }, modifier = Modifier.weight(1f))
+                    }
+                }
+                Text(if (reportPeriod == "روزانه") "از ابتدای امروز تا این لحظه" else "از شنبه این هفته تا این لحظه", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatCard("مرسولات", reportTotal.toString(), Color(0xFFE4ECFF), PostBlue, Modifier.weight(1f))
+                    StatCard("تحویل موفق", reportDelivered.toString(), Color(0xFFE1F5EC), SuccessGreen, Modifier.weight(1f))
+                    StatCard("عدم تحویل", reportFailed.toString(), Color(0xFFFFE8E8), Color(0xFFB33D48), Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("باقی‌مانده در پایان مأموریت‌ها", color = MutedText)
+                    Text(reportPending.toString(), fontWeight = FontWeight.Bold, color = WarningOrange)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("نرخ موفقیت تحویل", color = MutedText)
+                    Text(reportSuccessRate?.let { "$" + "it٪" } ?: "—", fontWeight = FontWeight.Bold, color = SuccessGreen)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("میانگین زمان مأموریت", color = MutedText)
+                    Text(averageDurationMinutes?.let { if (it >= 60) "$" + "{it / 60} ساعت و $" + "{it % 60} دقیقه" else "$" + "it دقیقه" } ?: "—", fontWeight = FontWeight.Bold)
+                }
+                Text("مبنای گزارش: مأموریت‌های پایان‌یافته ذخیره‌شده روی همین دستگاه.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
