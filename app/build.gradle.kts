@@ -1,3 +1,5 @@
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -42,7 +44,7 @@ val downloadVazirmatnFonts by tasks.registering {
         fontFiles.forEach { (fileName, sourceUrl) ->
             val target = fontDir.resolve(fileName)
             if (!target.exists() || target.length() == 0L) {
-                java.net.URL(sourceUrl).openStream().use { input ->
+                URL(sourceUrl).openStream().use { input ->
                     target.outputStream().use { output -> input.copyTo(output) }
                 }
             }
