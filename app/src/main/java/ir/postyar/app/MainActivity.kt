@@ -482,7 +482,6 @@ private fun ParcelScreen(
             }
         }
     }
-}
 
     editingParcel?.let { parcel ->
         EditParcelDialog(parcel = parcel, onDismiss = { editingParcel = null }, onSave = { edited ->
