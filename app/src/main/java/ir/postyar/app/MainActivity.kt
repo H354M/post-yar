@@ -58,7 +58,7 @@ fun PostYarApp() {
         Spacer(Modifier.height(18.dp))
         Text("فهرست مرسولات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(\n            modifier = Modifier.weight(1f),\n            verticalArrangement = Arrangement.spacedBy(12.dp)\n        ) {
             items(deliveries, key = { it.id }) { delivery ->
                 DeliveryCard(
                     delivery = delivery,
