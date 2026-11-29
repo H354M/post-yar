@@ -661,6 +661,13 @@ private fun ParcelScreen(
         "نام گیرنده" -> filtered.sortedBy { it.recipient.trim().lowercase(java.util.Locale.ROOT) }
         else -> filtered.sortedByDescending { it.id }
     }
+    val routablePending = deliveries
+        .filter { it.status == "در انتظار تحویل" &&
+            it.address.isNotBlank() &&
+            !it.address.contains("پس از اتصال به سامانه پستی") &&
+            !it.address.contains("دریافت نشده") }
+        .sortedByDescending { it.id }
+        .take(10)
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         OutlinedButton(
@@ -697,6 +704,14 @@ private fun ParcelScreen(
                     label = { Text(mode, fontSize = 14.sp) }
                 )
             }
+        }
+        OutlinedButton(
+            onClick = { selectedParcelIds = routablePending.map { it.id } },
+            enabled = routablePending.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text(if (routablePending.isEmpty()) "مرسوله آماده مسیریابی وجود ندارد" else "انتخاب خودکار ${routablePending.size} مقصد آماده مسیریابی")
         }
         Text("${filtered.size} مرسوله", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
         if (selectedParcelIds.isNotEmpty()) {
