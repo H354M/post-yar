@@ -63,8 +63,8 @@ interface ParcelDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertShift(shift: ShiftRecord)
 
-    @Update
-    suspend fun updateShift(shift: ShiftRecord)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveShift(shift: ShiftRecord)
 
     @Query("SELECT * FROM shifts WHERE endedAt IS NOT NULL ORDER BY endedAt DESC")
     fun observeShiftHistory(): Flow<List<ShiftRecord>>
