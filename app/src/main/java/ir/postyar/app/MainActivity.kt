@@ -967,11 +967,11 @@ private fun PerformanceScreen(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("نرخ موفقیت تحویل", color = MutedText)
-                    Text(reportSuccessRate?.let { "$" + "it٪" } ?: "—", fontWeight = FontWeight.Bold, color = SuccessGreen)
+                    Text(reportSuccessRate?.let { "$it٪" } ?: "—", fontWeight = FontWeight.Bold, color = SuccessGreen)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("میانگین زمان مأموریت", color = MutedText)
-                    Text(averageDurationMinutes?.let { if (it >= 60) "$" + "{it / 60} ساعت و $" + "{it % 60} دقیقه" else "$" + "it دقیقه" } ?: "—", fontWeight = FontWeight.Bold)
+                    Text(averageDurationMinutes?.let { if (it >= 60) "${it / 60} ساعت و ${it % 60} دقیقه" else "$it دقیقه" } ?: "—", fontWeight = FontWeight.Bold)
                 }
                 Text("مبنای گزارش: مأموریت‌های پایان‌یافته ذخیره‌شده روی همین دستگاه.", color = MutedText, style = MaterialTheme.typography.bodySmall)
             }
