@@ -515,7 +515,7 @@ private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onSave: (D
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 OutlinedTextField(value = recipient, onValueChange = { recipient = it }, label = { Text("نام گیرنده") }, singleLine = true)
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, singleLine = true)
-                OutlinedTextField(value = trackingCode, onValueChange = { trackingCode = it }, label = { Text("کد رهگیری") }, singleLine = true)
+                OutlinedTextField(value = trackingCode, onValueChange = {}, label = { Text("کد رهگیری (غیرقابل ویرایش)") }, singleLine = true, readOnly = true)
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("آدرس کامل") }, minLines = 2)
                 Text("وضعیت مرسوله: " + parcel.status, color = MutedText, style = MaterialTheme.typography.bodySmall)
             }
