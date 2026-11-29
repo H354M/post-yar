@@ -1,13 +1,18 @@
 package ir.postyar.app
 
-import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import com.google.zxing.integration.android.IntentIntegrator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,12 +56,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,8 +77,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import org.json.JSONObject
+import kotlinx.coroutines.launch
 
 private val PostBlue = Color(0xFF1746A2)
 private val PostNavy = Color(0xFF102A56)
@@ -79,18 +87,42 @@ private val MutedText = Color(0xFF68758A)
 private val SuccessGreen = Color(0xFF16845B)
 private val WarningOrange = Color(0xFFB96A16)
 
-private data class Delivery(
-    val id: Int,
-    val recipient: String,
-    val address: String,
-    val trackingCode: String,
-    val phone: String,
-    val status: String = "در انتظار تحویل"
-)
+private fun enlargedTypography(): Typography {
+    val base = Typography()
+    fun androidx.compose.ui.text.TextStyle.bump() = copy(fontSize = fontSize * 1.3f)
+    return base.copy(
+        displayLarge = base.displayLarge.bump(), displayMedium = base.displayMedium.bump(), displaySmall = base.displaySmall.bump(),
+        headlineLarge = base.headlineLarge.bump(), headlineMedium = base.headlineMedium.bump(), headlineSmall = base.headlineSmall.bump(),
+        titleLarge = base.titleLarge.bump(), titleMedium = base.titleMedium.bump(), titleSmall = base.titleSmall.bump(),
+        bodyLarge = base.bodyLarge.bump(), bodyMedium = base.bodyMedium.bump(), bodySmall = base.bodySmall.bump(),
+        labelLarge = base.labelLarge.bump(), labelMedium = base.labelMedium.bump(), labelSmall = base.labelSmall.bump()
+    )
+}
 
 class MainActivity : ComponentActivity() {
+    private var scanResultHandler: ((String) -> Unit)? = null
+    private val scanLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val scan = IntentIntegrator.parseActivityResult(result.resultCode, result.data)
+        if (scan?.contents != null) scanResultHandler?.invoke(scan.contents)
+        else if (result.resultCode != RESULT_CANCELED) {
+            Toast.makeText(this, "بارکدی خوانده نشد؛ دوباره تلاش کنید", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun startParcelScan(onResult: (String) -> Unit) {
+        scanResultHandler = onResult
+        val intent = IntentIntegrator(this)
+            .setDesiredBarcodeFormats(IntentIntegrator.ALL_CODE_TYPES)
+            .setPrompt("بارکد مرسوله را مقابل دوربین قرار دهید")
+            .setBeepEnabled(false)
+            .setOrientationLocked(false)
+            .createScanIntent()
+        scanLauncher.launch(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val parcelDao = ParcelDatabase.get(this).parcelDao()
         setContent {
             val colors = lightColorScheme(
                 primary = PostBlue,
@@ -103,9 +135,9 @@ class MainActivity : ComponentActivity() {
                 onSurface = Color(0xFF17243A),
                 onSurfaceVariant = MutedText
             )
-            MaterialTheme(colorScheme = colors) {
+            MaterialTheme(colorScheme = colors, typography = enlargedTypography()) {
                 CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    PostYarApp()
+                    PostYarApp(parcelDao = parcelDao, onScan = { callback -> startParcelScan(callback) })
                 }
             }
         }
@@ -114,56 +146,51 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PostYarApp() {
+private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit) {
     val context = LocalContext.current
-    val activity = context as Activity
-    val deliveries = remember {
-        mutableStateListOf(
-            Delivery(1, "علی رضایی", "کرمانشاه، خیابان مدرس، کوچه بهار", "PY-1405-001", "09120000001"),
-            Delivery(2, "مریم احمدی", "کرمانشاه، بلوار طاق‌بستان، پلاک ۲۴", "PY-1405-002", "09120000002"),
-            Delivery(3, "رضا کریمی", "کرمانشاه، شهرک الهیه، خیابان سوم", "PY-1405-003", "09120000003")
-        )
+    val scope = rememberCoroutineScope()
+    val deliveries by parcelDao.observeAll().collectAsState(initial = emptyList())
+
+    LaunchedEffect(Unit) {
+        if (parcelDao.count() == 0) {
+            parcelDao.insert(Delivery(recipient = "علی رضایی", address = "کرمانشاه، خیابان مدرس، کوچه بهار", trackingCode = "PY-1405-001", phone = "09120000001"))
+            parcelDao.insert(Delivery(recipient = "مریم احمدی", address = "کرمانشاه، بلوار طاق‌بستان، پلاک ۲۴", trackingCode = "PY-1405-002", phone = "09120000002"))
+            parcelDao.insert(Delivery(recipient = "رضا کریمی", address = "کرمانشاه، شهرک الهیه، خیابان سوم", trackingCode = "PY-1405-003", phone = "09120000003"))
+        }
     }
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedFilter by remember { mutableStateOf("همه") }
     var searchQuery by remember { mutableStateOf("") }
 
     fun scanParcel() {
-        GmsBarcodeScanning.getClient(activity).startScan()
-            .addOnSuccessListener { barcode ->
-                val raw = barcode.rawValue?.trim().orEmpty()
-                if (raw.isBlank()) {
-                    Toast.makeText(context, "محتوای بارکد قابل خواندن نبود", Toast.LENGTH_SHORT).show()
-                    return@addOnSuccessListener
-                }
-                val parsed = runCatching { JSONObject(raw) }.getOrNull()
-                val code = parsed?.optString("trackingCode")?.takeIf { it.isNotBlank() }
-                    ?: parsed?.optString("barcode")?.takeIf { it.isNotBlank() }
-                    ?: raw
-                if (deliveries.any { it.trackingCode == code }) {
+        onScan { raw ->
+            val parsed = runCatching { JSONObject(raw.trim()) }.getOrNull()
+            val code = parsed?.optString("trackingCode")?.takeIf { it.isNotBlank() }
+                ?: parsed?.optString("barcode")?.takeIf { it.isNotBlank() }
+                ?: raw.trim()
+            scope.launch {
+                val duplicate = deliveries.any { it.trackingCode == code }
+                if (duplicate) {
                     Toast.makeText(context, "این مرسوله قبلاً ثبت شده است", Toast.LENGTH_LONG).show()
-                    return@addOnSuccessListener
+                    return@launch
                 }
-                val nextId = (deliveries.maxOfOrNull { it.id } ?: 0) + 1
-                deliveries.add(
-                    0,
+                val inserted = parcelDao.insert(
                     Delivery(
-                        nextId,
-                        parsed?.optString("recipient").orEmpty().ifBlank { "اطلاعات گیرنده دریافت نشده" },
-                        parsed?.optString("address").orEmpty().ifBlank { "آدرس پس از اتصال به سامانه پستی دریافت می‌شود" },
-                        code,
-                        parsed?.optString("phone").orEmpty()
+                        recipient = parsed?.optString("recipient").orEmpty().ifBlank { "اطلاعات گیرنده دریافت نشده" },
+                        address = parsed?.optString("address").orEmpty().ifBlank { "آدرس پس از اتصال به سامانه پستی دریافت می‌شود" },
+                        trackingCode = code,
+                        phone = parsed?.optString("phone").orEmpty()
                     )
                 )
-                val complete = parsed != null && parsed.optString("phone").isNotBlank() && parsed.optString("address").isNotBlank()
                 Toast.makeText(
                     context,
-                    if (complete) "مرسوله با اطلاعات کامل ثبت شد" else "کد ثبت شد؛ دریافت مشخصات کامل نیازمند اتصال به سامانه پستی است",
+                    if (inserted == -1L) "این مرسوله قبلاً ثبت شده است"
+                    else if (parsed != null && parsed.optString("phone").isNotBlank() && parsed.optString("address").isNotBlank()) "مرسوله با اطلاعات کامل ذخیره شد"
+                    else "کد مرسوله ذخیره شد؛ برای مشخصات کامل باید به سامانه پستی متصل شویم",
                     Toast.LENGTH_LONG
                 ).show()
             }
-            .addOnCanceledListener { Toast.makeText(context, "اسکن لغو شد", Toast.LENGTH_SHORT).show() }
-            .addOnFailureListener { Toast.makeText(context, "اسکنر اجرا نشد؛ Google Play services را بررسی کنید", Toast.LENGTH_LONG).show() }
+        }
     }
 
     fun openMap(delivery: Delivery) {
@@ -188,8 +215,7 @@ private fun PostYarApp() {
     }
 
     fun updateStatus(delivery: Delivery, status: String) {
-        val index = deliveries.indexOfFirst { it.id == delivery.id }
-        if (index >= 0) deliveries[index] = deliveries[index].copy(status = status)
+        scope.launch { parcelDao.update(delivery.copy(status = status)) }
     }
 
     val pending = deliveries.count { it.status == "در انتظار تحویل" }
@@ -202,8 +228,8 @@ private fun PostYarApp() {
             TopAppBar(
                 title = {
                     Column {
-                        Text("پست‌یار", fontWeight = FontWeight.Bold, fontSize = 21.sp)
-                        Text("دستیار هوشمند توزیع مرسولات", fontSize = 11.sp, color = MutedText)
+                        Text("پست‌یار", fontWeight = FontWeight.Bold, fontSize = 27.sp)
+                        Text("دستیار هوشمند توزیع مرسولات", fontSize = 14.sp, color = MutedText)
                     }
                 },
                 actions = {
@@ -253,7 +279,12 @@ private fun PostYarApp() {
             }
         }
     ) { padding ->
-        when (selectedTab) {
+        AnimatedContent(
+            targetState = selectedTab,
+            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
+            label = "postyar-page-transition"
+        ) { page ->
+        when (page) {
             0 -> HomeScreen(
                 modifier = Modifier.padding(padding),
                 total = deliveries.size,
@@ -284,6 +315,7 @@ private fun PostYarApp() {
                 delivered = delivered,
                 failed = failed
             )
+        }
         }
     }
 }
@@ -317,7 +349,7 @@ private fun HomeScreen(
                     Text("امروز چند مرسوله\nدر مسیر توست؟", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(18.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("$total", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("$total", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold)
                         Spacer(Modifier.width(8.dp))
                         Text("مرسوله در فهرست امروز", color = Color(0xFFD5E2FF), style = MaterialTheme.typography.bodyMedium)
                     }
@@ -364,7 +396,7 @@ private fun HomeScreen(
 private fun StatCard(title: String, value: String, bg: Color, fg: Color, modifier: Modifier = Modifier) {
     Card(modifier = modifier, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = bg)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 15.dp, horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, fontSize = 25.sp, fontWeight = FontWeight.Bold, color = fg)
+            Text(value, fontSize = 33.sp, fontWeight = FontWeight.Bold, color = fg)
             Spacer(Modifier.height(4.dp))
             Text(title, fontSize = 11.sp, color = fg, maxLines = 1)
         }
@@ -413,7 +445,7 @@ private fun ParcelScreen(
                 FilterChip(
                     selected = selectedFilter == filter,
                     onClick = { onFilterChange(filter) },
-                    label = { Text(filter, fontSize = 12.sp) }
+                    label = { Text(filter, fontSize = 16.sp) }
                 )
             }
         }
@@ -475,7 +507,7 @@ private fun DeliveryCard(
                     Text("کد رهگیری: ${delivery.trackingCode}", style = MaterialTheme.typography.bodySmall, color = MutedText)
                 }
                 Surface(shape = RoundedCornerShape(50), color = statusColor.copy(alpha = 0.12f)) {
-                    Text(delivery.status, color = statusColor, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                    Text(delivery.status, color = statusColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
                 }
             }
             Spacer(Modifier.height(12.dp))
