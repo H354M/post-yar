@@ -907,6 +907,7 @@ private fun PerformanceScreen(
     shiftHistory: List<ShiftRecord>,
     onShiftToggle: () -> Unit
 ) {
+    val context = LocalContext.current
     val shiftTime = shiftStartedAt?.let {
         java.text.SimpleDateFormat("HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date(it))
     }
@@ -974,6 +975,38 @@ private fun PerformanceScreen(
                     Text(averageDurationMinutes?.let { if (it >= 60) "${it / 60} ساعت و ${it % 60} دقیقه" else "$it دقیقه" } ?: "—", fontWeight = FontWeight.Bold)
                 }
                 Text("مبنای گزارش: مأموریت‌های پایان‌یافته ذخیره‌شده روی همین دستگاه.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    onClick = {
+                        val periodLabel = if (reportPeriod == "روزانه") "گزارش روزانه" else "گزارش هفتگی"
+                        val successLabel = reportSuccessRate?.let { "$it٪" } ?: "بدون مرسوله تعیین‌تکلیف‌شده"
+                        val durationLabel = averageDurationMinutes?.let {
+                            if (it >= 60) "${it / 60} ساعت و ${it % 60} دقیقه" else "$it دقیقه"
+                        } ?: "—"
+                        val reportText = listOf(
+                            "پست‌یار | $periodLabel",
+                            "شماره پرسنلی: $employeeCode",
+                            "تعداد مرسولات: $reportTotal",
+                            "تحویل موفق: $reportDelivered",
+                            "عدم تحویل: $reportFailed",
+                            "باقی‌مانده: $reportPending",
+                            "نرخ موفقیت: $successLabel",
+                            "میانگین زمان مأموریت: $durationLabel",
+                            "",
+                            "این گزارش از اطلاعات ذخیره‌شده روی دستگاه تهیه شده است."
+                        ).joinToString("\n")
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "پست‌یار - $periodLabel")
+                            putExtra(Intent.EXTRA_TEXT, reportText)
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(shareIntent, "اشتراک‌گذاری گزارش")) }
+                            .onFailure { Toast.makeText(context, "امکان اشتراک‌گذاری گزارش وجود ندارد", Toast.LENGTH_SHORT).show() }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("اشتراک‌گذاری گزارش")
+                }
             }
         }
         Card(
