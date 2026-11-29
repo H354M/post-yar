@@ -310,6 +310,16 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 onDelivered = { updateStatus(it, "تحویل شد") },
                 onNotDelivered = { updateStatus(it, "عدم تحویل") },
                 onSaveEdit = { edited -> scope.launch { parcelDao.update(edited) } },
+                onAdd = { item ->
+                    scope.launch {
+                        val inserted = parcelDao.insert(item)
+                        Toast.makeText(
+                            context,
+                            if (inserted == -1L) "این کد رهگیری قبلاً ثبت شده است" else "مرسوله با موفقیت ثبت شد",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                },
                 onDelete = { item -> scope.launch { parcelDao.delete(item) } }
             )
             else -> PerformanceScreen(
@@ -420,10 +430,12 @@ private fun ParcelScreen(
     onDelivered: (Delivery) -> Unit,
     onNotDelivered: (Delivery) -> Unit,
     onSaveEdit: (Delivery) -> Unit,
+    onAdd: (Delivery) -> Unit,
     onDelete: (Delivery) -> Unit
 ) {
     var editingParcel by remember { mutableStateOf<Delivery?>(null) }
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
+    var showAddDialog by remember { mutableStateOf(false) }
     val filters = listOf("همه", "در انتظار", "تحویل شد", "عدم تحویل")
     val filtered = deliveries.filter { delivery ->
         val matchesFilter = when (selectedFilter) {
@@ -439,6 +451,13 @@ private fun ParcelScreen(
     }
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        OutlinedButton(
+            onClick = { showAddDialog = true },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("ثبت دستی مرسوله جدید  +", fontWeight = FontWeight.SemiBold)
+        }
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchChange,
@@ -483,6 +502,15 @@ private fun ParcelScreen(
         }
     }
 
+    if (showAddDialog) {
+        AddParcelDialog(
+            onDismiss = { showAddDialog = false },
+            onSave = { item ->
+                onAdd(item)
+                showAddDialog = false
+            }
+        )
+    }
     editingParcel?.let { parcel ->
         EditParcelDialog(parcel = parcel, onDismiss = { editingParcel = null }, onSave = { edited ->
             onSaveEdit(edited)
@@ -498,6 +526,44 @@ private fun ParcelScreen(
             dismissButton = { TextButton(onClick = { deletingParcel = null }) { Text("انصراف") } }
         )
     }
+}
+
+@Composable
+private fun AddParcelDialog(onDismiss: () -> Unit, onSave: (Delivery) -> Unit) {
+    var recipient by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var trackingCode by remember { mutableStateOf("") }
+    val valid = recipient.isNotBlank() && address.isNotBlank() && trackingCode.isNotBlank()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ثبت دستی مرسوله", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(value = trackingCode, onValueChange = { trackingCode = it.trim() }, label = { Text("کد رهگیری") }, singleLine = true)
+                OutlinedTextField(value = recipient, onValueChange = { recipient = it }, label = { Text("نام گیرنده") }, singleLine = true)
+                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, singleLine = true)
+                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("آدرس کامل") }, minLines = 2)
+                Text("نام گیرنده، کد رهگیری و آدرس الزامی هستند.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = {
+                    onSave(
+                        Delivery(
+                            recipient = recipient.trim(),
+                            address = address.trim(),
+                            trackingCode = trackingCode.trim(),
+                            phone = phone.trim()
+                        )
+                    )
+                }
+            ) { Text("ثبت مرسوله") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
 }
 
 @Composable
