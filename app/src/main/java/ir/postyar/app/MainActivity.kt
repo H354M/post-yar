@@ -758,6 +758,9 @@ private fun ParcelScreen(
                                         selectedParcelIds = reordered
                                     }
                                 ) { Text("↓") }
+                                TextButton(
+                                    onClick = { selectedParcelIds = selectedParcelIds - parcel.id }
+                                ) { Text("حذف", color = Color(0xFFB33D48)) }
                             }
                         }
                     Button(
