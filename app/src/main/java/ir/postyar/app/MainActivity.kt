@@ -68,6 +68,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -641,6 +642,15 @@ private fun ParcelScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var showMultiRouteOptions by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf("جدیدترین") }
+    LaunchedEffect(deliveries) {
+        val validPendingIds = deliveries.filter {
+            it.status == "در انتظار تحویل" &&
+                it.address.isNotBlank() &&
+                !it.address.contains("پس از اتصال به سامانه پستی") &&
+                !it.address.contains("دریافت نشده")
+        }.map { it.id }.toSet()
+        selectedParcelIds = selectedParcelIds.filter { it in validPendingIds }
+    }
     val filters = listOf("همه", "در انتظار", "تحویل شد", "عدم تحویل", "مأموریت جاری")
     val filtered = deliveries.filter { delivery ->
         val matchesFilter = when (selectedFilter) {
