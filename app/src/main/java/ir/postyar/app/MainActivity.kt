@@ -379,7 +379,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                         val finishedFailed = finishedParcels.count { it.status == "عدم تحویل" }
                         scope.launch {
                             if (finishedId != null) {
-                                parcelDao.updateShift(
+                                parcelDao.saveShift(
                                     ShiftRecord(
                                         id = finishedId,
                                         employeeCode = employeeCode,
