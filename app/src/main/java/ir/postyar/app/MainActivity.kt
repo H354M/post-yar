@@ -639,6 +639,7 @@ private fun ParcelScreen(
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showMultiRouteOptions by remember { mutableStateOf(false) }
+    var sortMode by remember { mutableStateOf("جدیدترین") }
     val filters = listOf("همه", "در انتظار", "تحویل شد", "عدم تحویل")
     val filtered = deliveries.filter { delivery ->
         val matchesFilter = when (selectedFilter) {
@@ -653,6 +654,11 @@ private fun ParcelScreen(
             delivery.phone.contains(searchQuery, ignoreCase = true) ||
             delivery.address.contains(searchQuery, ignoreCase = true))
     }
+    val sortedDeliveries = when (sortMode) {
+        "قدیمی‌ترین" -> filtered.sortedBy { it.id }
+        "نام گیرنده" -> filtered.sortedBy { it.recipient.trim().lowercase(java.util.Locale.ROOT) }
+        else -> filtered.sortedByDescending { it.id }
+    }
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         OutlinedButton(
@@ -666,7 +672,7 @@ private fun ParcelScreen(
             value = searchQuery,
             onValueChange = onSearchChange,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            placeholder = { Text("جست‌وجوی نام، آدرس یا کد رهگیری") },
+            placeholder = { Text("جست‌وجوی نام، شماره تماس، آدرس یا کد رهگیری") },
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             singleLine = true,
             shape = RoundedCornerShape(16.dp)
@@ -677,6 +683,16 @@ private fun ParcelScreen(
                     selected = selectedFilter == filter,
                     onClick = { onFilterChange(filter) },
                     label = { Text(filter, fontSize = 16.sp) }
+                )
+            }
+        }
+        Text("مرتب‌سازی بر اساس", color = MutedText, style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            listOf("جدیدترین", "قدیمی‌ترین", "نام گیرنده").forEach { mode ->
+                FilterChip(
+                    selected = sortMode == mode,
+                    onClick = { sortMode = mode },
+                    label = { Text(mode, fontSize = 14.sp) }
                 )
             }
         }
@@ -738,7 +754,7 @@ private fun ParcelScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 100.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(filtered, key = { it.id }) { delivery ->
+                items(sortedDeliveries, key = { it.id }) { delivery ->
                     DeliveryCard(
                         delivery = delivery,
                         onNavigate = { onNavigate(delivery) },
