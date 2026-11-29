@@ -592,7 +592,7 @@ private fun ParcelScreen(
     onMultiNavigate: (List<Delivery>) -> Unit
 ) {
     var editingParcel by remember { mutableStateOf<Delivery?>(null) }
-    var selectedParcelIds by remember { mutableStateOf(setOf<Long>()) }
+    var selectedParcelIds by remember { mutableStateOf(setOf<Int>()) }
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     val filters = listOf("همه", "در انتظار", "تحویل شد", "عدم تحویل")
