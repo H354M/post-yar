@@ -38,6 +38,11 @@ interface ParcelDao {
     @Update
     suspend fun update(delivery: Delivery)
 
+    @Query("DELETE FROM parcels WHERE id = :parcelId")
+    suspend fun deleteById(parcelId: Int)
+
+    suspend fun delete(delivery: Delivery) = deleteById(delivery.id)
+
     @Query("SELECT COUNT(*) FROM parcels")
     suspend fun count(): Int
 }
