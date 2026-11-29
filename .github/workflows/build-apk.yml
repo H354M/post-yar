@@ -5,6 +5,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+
+# Only build the newest commit for this branch; cancel obsolete in-flight builds.
+concurrency:
+  group: postyar-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,7 +23,7 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon --stacktrace clean assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: postyar-debug-apk
