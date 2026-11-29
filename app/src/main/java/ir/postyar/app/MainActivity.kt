@@ -206,10 +206,18 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
     }
 
     fun openMap(delivery: Delivery) {
-        val query = Uri.encode(delivery.address)
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=$query"))
-        runCatching { context.startActivity(intent) }
-            .onFailure { Toast.makeText(context, "برنامه نقشه‌ای پیدا نشد", Toast.LENGTH_SHORT).show() }
+        val address = delivery.address.trim()
+        if (address.isBlank() || address.contains("پس از اتصال به سامانه پستی") || address.contains("دریافت نشده")) {
+            Toast.makeText(context, "آدرس معتبر این مرسوله ثبت نشده است", Toast.LENGTH_LONG).show()
+            return
+        }
+        val geoUri = Uri.parse("geo:0,0?q=${Uri.encode(address)}")
+        val intent = Intent(Intent.ACTION_VIEW, geoUri)
+        runCatching {
+            context.startActivity(Intent.createChooser(intent, "انتخاب برنامه مسیریابی"))
+        }.onFailure {
+            Toast.makeText(context, "هیچ برنامه مسیریابی سازگاری پیدا نشد", Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun openMultiMap(selected: List<Delivery>) {
