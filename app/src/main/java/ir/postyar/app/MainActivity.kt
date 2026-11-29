@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -577,7 +578,7 @@ private fun HomeScreen(
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("تحویل بعدی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("مشاهده همه", color = PostBlue, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(4.dp))
+                Text("مشاهده همه", color = PostBlue, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(4.dp).clickable(onClick = onOpenParcels))
             }
         }
         item {
