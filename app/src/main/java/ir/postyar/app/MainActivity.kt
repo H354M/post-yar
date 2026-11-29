@@ -171,6 +171,7 @@ private fun AnimatedNavIcon(imageVector: androidx.compose.ui.graphics.vector.Ima
     val scale by animateFloatAsState(if (selected) 1.16f else 1f, tween(190), label = "navigation-icon-scale")
     Icon(imageVector, contentDescription = null, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
 }
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit) {
     val context = LocalContext.current
