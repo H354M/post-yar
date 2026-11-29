@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -931,6 +932,7 @@ private fun DeliveryCard(
     val smsInteraction = remember(delivery.id) { MutableInteractionSource() }
     val deliveredInteraction = remember(delivery.id) { MutableInteractionSource() }
     val failedInteraction = remember(delivery.id) { MutableInteractionSource() }
+    val context = LocalContext.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -968,6 +970,25 @@ private fun DeliveryCard(
             }
             if (!compact) {
                 Spacer(Modifier.height(14.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (delivery.phone.isBlank()) {
+                            Toast.makeText(context, "شماره تماس گیرنده ثبت نشده است", Toast.LENGTH_SHORT).show()
+                        } else {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(delivery.phone)}")))
+                            }.onFailure {
+                                Toast.makeText(context, "امکان باز کردن شماره‌گیر وجود ندارد", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Outlined.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("تماس با گیرنده")
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onNavigate, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), interactionSource = navigateInteraction) {
                         AnimatedActionIcon(Icons.Outlined.LocationOn, "مسیریابی", navigateInteraction, modifier = Modifier.size(17.dp))
