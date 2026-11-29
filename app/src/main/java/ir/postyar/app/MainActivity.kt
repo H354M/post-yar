@@ -7,7 +7,9 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,26 +17,69 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Assignment
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import org.json.JSONObject
+
+private val PostBlue = Color(0xFF1746A2)
+private val PostNavy = Color(0xFF102A56)
+private val PageBackground = Color(0xFFF4F6FA)
+private val MutedText = Color(0xFF68758A)
+private val SuccessGreen = Color(0xFF16845B)
+private val WarningOrange = Color(0xFFB96A16)
 
 private data class Delivery(
     val id: Int,
@@ -49,13 +94,27 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme()) {
-                PostYarApp()
+            val colors = lightColorScheme(
+                primary = PostBlue,
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFE4ECFF),
+                onPrimaryContainer = PostNavy,
+                secondary = Color(0xFF426B9D),
+                background = PageBackground,
+                surface = Color.White,
+                onSurface = Color(0xFF17243A),
+                onSurfaceVariant = MutedText
+            )
+            MaterialTheme(colorScheme = colors) {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    PostYarApp()
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PostYarApp() {
     val context = LocalContext.current
@@ -67,133 +126,320 @@ private fun PostYarApp() {
             Delivery(3, "رضا کریمی", "کرمانشاه، شهرک الهیه، خیابان سوم", "PY-1405-003", "09120000003")
         )
     }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedFilter by remember { mutableStateOf("همه") }
+    var searchQuery by remember { mutableStateOf("") }
 
-    fun addScannedParcel(rawValue: String) {
-        val scanned = rawValue.trim()
-        if (scanned.isBlank()) {
-            Toast.makeText(context, "بارکد خالی بود", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        // Barcodes may contain only a tracking number, or a JSON payload with parcel details.
-        val parsed = runCatching { JSONObject(scanned) }.getOrNull()
-        val code = parsed?.optString("trackingCode")
-            ?.takeIf { it.isNotBlank() }
-            ?: parsed?.optString("barcode")?.takeIf { it.isNotBlank() }
-            ?: scanned
-
-        val existingIndex = deliveries.indexOfFirst { it.trackingCode == code }
-        if (existingIndex >= 0) {
-            Toast.makeText(context, "این مرسوله قبلاً ثبت شده است", Toast.LENGTH_LONG).show()
-            return
-        }
-
-        val recipient = parsed?.optString("recipient").orEmpty().ifBlank { "اطلاعات گیرنده دریافت نشده" }
-        val phone = parsed?.optString("phone").orEmpty()
-        val address = parsed?.optString("address").orEmpty()
-            .ifBlank { "آدرس پس از اتصال به سامانه پستی دریافت می‌شود" }
-
-        val nextId = (deliveries.maxOfOrNull { it.id } ?: 0) + 1
-        deliveries.add(
-            0,
-            Delivery(
-                id = nextId,
-                recipient = recipient,
-                address = address,
-                trackingCode = code,
-                phone = phone
-            )
-        )
-
-        val message = if (parsed != null && phone.isNotBlank() && address.isNotBlank()) {
-            "اطلاعات مرسوله از بارکد خوانده و ثبت شد"
-        } else {
-            "کد مرسوله ثبت شد؛ برای دریافت آدرس و تلفن باید به سامانه پستی متصل شویم"
-        }
-        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    fun scanParcel() {
+        GmsBarcodeScanning.getClient(activity).startScan()
+            .addOnSuccessListener { barcode ->
+                val raw = barcode.rawValue?.trim().orEmpty()
+                if (raw.isBlank()) {
+                    Toast.makeText(context, "محتوای بارکد قابل خواندن نبود", Toast.LENGTH_SHORT).show()
+                    return@addOnSuccessListener
+                }
+                val parsed = runCatching { JSONObject(raw) }.getOrNull()
+                val code = parsed?.optString("trackingCode")?.takeIf { it.isNotBlank() }
+                    ?: parsed?.optString("barcode")?.takeIf { it.isNotBlank() }
+                    ?: raw
+                if (deliveries.any { it.trackingCode == code }) {
+                    Toast.makeText(context, "این مرسوله قبلاً ثبت شده است", Toast.LENGTH_LONG).show()
+                    return@addOnSuccessListener
+                }
+                val nextId = (deliveries.maxOfOrNull { it.id } ?: 0) + 1
+                deliveries.add(
+                    0,
+                    Delivery(
+                        nextId,
+                        parsed?.optString("recipient").orEmpty().ifBlank { "اطلاعات گیرنده دریافت نشده" },
+                        parsed?.optString("address").orEmpty().ifBlank { "آدرس پس از اتصال به سامانه پستی دریافت می‌شود" },
+                        code,
+                        parsed?.optString("phone").orEmpty()
+                    )
+                )
+                val complete = parsed != null && parsed.optString("phone").isNotBlank() && parsed.optString("address").isNotBlank()
+                Toast.makeText(
+                    context,
+                    if (complete) "مرسوله با اطلاعات کامل ثبت شد" else "کد ثبت شد؛ دریافت مشخصات کامل نیازمند اتصال به سامانه پستی است",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            .addOnCanceledListener { Toast.makeText(context, "اسکن لغو شد", Toast.LENGTH_SHORT).show() }
+            .addOnFailureListener { Toast.makeText(context, "اسکنر اجرا نشد؛ Google Play services را بررسی کنید", Toast.LENGTH_LONG).show() }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("پست‌یار", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("پنل همراه پستچی", style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(14.dp))
+    fun openMap(delivery: Delivery) {
+        val query = Uri.encode(delivery.address)
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=$query"))
+        runCatching { context.startActivity(intent) }
+            .onFailure { Toast.makeText(context, "برنامه نقشه‌ای پیدا نشد", Toast.LENGTH_SHORT).show() }
+    }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("مرسولات امروز")
-                Text(
-                    "${deliveries.size} مرسوله ثبت‌شده",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+    fun sendSms(delivery: Delivery) {
+        if (delivery.phone.isBlank()) {
+            Toast.makeText(context, "شماره گیرنده هنوز از سامانه دریافت نشده است", Toast.LENGTH_LONG).show()
+            return
+        }
+        val body = "سلام، پستچی هستم. حدود ۲ تا ۳ دقیقه دیگر به آدرس شما می‌رسم. لطفاً برای دریافت مرسوله به محل ورودی ساختمان مراجعه کنید."
+        val intent = Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.parse("smsto:${delivery.phone}")
+            putExtra("sms_body", body)
+        }
+        runCatching { context.startActivity(intent) }
+            .onFailure { Toast.makeText(context, "برنامه پیامک در دسترس نیست", Toast.LENGTH_SHORT).show() }
+    }
+
+    fun updateStatus(delivery: Delivery, status: String) {
+        val index = deliveries.indexOfFirst { it.id == delivery.id }
+        if (index >= 0) deliveries[index] = deliveries[index].copy(status = status)
+    }
+
+    val pending = deliveries.count { it.status == "در انتظار تحویل" }
+    val delivered = deliveries.count { it.status == "تحویل شد" }
+    val failed = deliveries.count { it.status == "عدم تحویل" }
+
+    Scaffold(
+        containerColor = PageBackground,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("پست‌یار", fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                        Text("دستیار هوشمند توزیع مرسولات", fontSize = 11.sp, color = MutedText)
+                    }
+                },
+                actions = {
+                    Surface(shape = CircleShape, color = Color(0xFFE8EEFA), modifier = Modifier.padding(end = 16.dp)) {
+                        Text("پ", modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp), color = PostBlue, fontWeight = FontWeight.Bold)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = PageBackground)
+            )
+        },
+        bottomBar = {
+            NavigationBar(containerColor = Color.White) {
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
+                    label = { Text("خانه") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    icon = { Icon(Icons.Outlined.Inventory2, contentDescription = null) },
+                    label = { Text("مرسولات") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    icon = { Icon(Icons.Outlined.Assignment, contentDescription = null) },
+                    label = { Text("عملکرد") }
+                )
+            }
+        },
+        floatingActionButton = {
+            if (selectedTab != 2) {
+                FloatingActionButton(
+                    onClick = { scanParcel() },
+                    containerColor = PostBlue,
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.QrCodeScanner, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("اسکن مرسوله", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        when (selectedTab) {
+            0 -> HomeScreen(
+                modifier = Modifier.padding(padding),
+                total = deliveries.size,
+                pending = pending,
+                delivered = delivered,
+                failed = failed,
+                nextDelivery = deliveries.firstOrNull { it.status == "در انتظار تحویل" },
+                onOpenParcels = { selectedTab = 1 },
+                onNavigate = { it?.let { item -> openMap(item) } },
+                onSms = { it?.let { item -> sendSms(item) } }
+            )
+            1 -> ParcelScreen(
+                modifier = Modifier.padding(padding),
+                deliveries = deliveries,
+                selectedFilter = selectedFilter,
+                onFilterChange = { selectedFilter = it },
+                searchQuery = searchQuery,
+                onSearchChange = { searchQuery = it },
+                onNavigate = { openMap(it) },
+                onSms = { sendSms(it) },
+                onDelivered = { updateStatus(it, "تحویل شد") },
+                onNotDelivered = { updateStatus(it, "عدم تحویل") }
+            )
+            else -> PerformanceScreen(
+                modifier = Modifier.padding(padding),
+                total = deliveries.size,
+                pending = pending,
+                delivered = delivered,
+                failed = failed
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    modifier: Modifier,
+    total: Int,
+    pending: Int,
+    delivered: Int,
+    failed: Int,
+    nextDelivery: Delivery?,
+    onOpenParcels: () -> Unit,
+    onNavigate: (Delivery?) -> Unit,
+    onSms: (Delivery?) -> Unit
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 100.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = PostNavy),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(22.dp)) {
+                    Text("سلام، خسته نباشی 👋", color = Color(0xFFD5E2FF), style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(8.dp))
+                    Text("امروز چند مرسوله
+در مسیر توست؟", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(18.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("$total", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.width(8.dp))
+                        Text("مرسوله در فهرست امروز", color = Color(0xFFD5E2FF), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatCard("در انتظار", pending.toString(), Color(0xFFFFF1DB), WarningOrange, Modifier.weight(1f))
+                StatCard("تحویل‌شده", delivered.toString(), Color(0xFFE1F5EC), SuccessGreen, Modifier.weight(1f))
+                StatCard("ناموفق", failed.toString(), Color(0xFFFFE8E8), Color(0xFFB33D48), Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("تحویل بعدی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("مشاهده همه", color = PostBlue, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(4.dp))
+            }
+        }
+        item {
+            if (nextDelivery == null) {
+                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Text("همه مرسولات تعیین‌تکلیف شده‌اند. عالیه!", modifier = Modifier.padding(20.dp), color = SuccessGreen)
+                }
+            } else {
+                DeliveryCard(nextDelivery, onNavigate = { onNavigate(nextDelivery) }, onSms = { onSms(nextDelivery) }, onDelivered = {}, onNotDelivered = {}, compact = true)
+            }
+        }
+        item {
+            Button(
+                onClick = onOpenParcels,
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(Icons.Outlined.Inventory2, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("رفتن به فهرست مرسولات")
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCard(title: String, value: String, bg: Color, fg: Color, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = bg)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 15.dp, horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, fontSize = 25.sp, fontWeight = FontWeight.Bold, color = fg)
+            Spacer(Modifier.height(4.dp))
+            Text(title, fontSize = 11.sp, color = fg, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun ParcelScreen(
+    modifier: Modifier,
+    deliveries: List<Delivery>,
+    selectedFilter: String,
+    onFilterChange: (String) -> Unit,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    onNavigate: (Delivery) -> Unit,
+    onSms: (Delivery) -> Unit,
+    onDelivered: (Delivery) -> Unit,
+    onNotDelivered: (Delivery) -> Unit
+) {
+    val filters = listOf("همه", "در انتظار", "تحویل شد", "عدم تحویل")
+    val filtered = deliveries.filter { delivery ->
+        val matchesFilter = when (selectedFilter) {
+            "در انتظار" -> delivery.status == "در انتظار تحویل"
+            "تحویل شد" -> delivery.status == "تحویل شد"
+            "عدم تحویل" -> delivery.status == "عدم تحویل"
+            else -> true
+        }
+        matchesFilter && (searchQuery.isBlank() ||
+            delivery.recipient.contains(searchQuery, ignoreCase = true) ||
+            delivery.trackingCode.contains(searchQuery, ignoreCase = true) ||
+            delivery.address.contains(searchQuery, ignoreCase = true))
+    }
+
+    Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchChange,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            placeholder = { Text("جست‌وجوی نام، آدرس یا کد رهگیری") },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 10.dp)) {
+            filters.forEach { filter ->
+                FilterChip(
+                    selected = selectedFilter == filter,
+                    onClick = { onFilterChange(filter) },
+                    label = { Text(filter, fontSize = 12.sp) }
                 )
             }
         }
-
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = {
-                val scanner = GmsBarcodeScanning.getClient(activity)
-                scanner.startScan()
-                    .addOnSuccessListener { barcode ->
-                        barcode.rawValue?.let { addScannedParcel(it) }
-                            ?: Toast.makeText(context, "محتوای بارکد قابل خواندن نبود", Toast.LENGTH_SHORT).show()
-                    }
-                    .addOnCanceledListener {
-                        Toast.makeText(context, "اسکن لغو شد", Toast.LENGTH_SHORT).show()
-                    }
-                    .addOnFailureListener {
-                        Toast.makeText(context, "اسکنر اجرا نشد؛ Google Play services را بررسی کنید", Toast.LENGTH_LONG).show()
-                    }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("اسکن بارکد مرسوله")
-        }
-
-        Spacer(Modifier.height(14.dp))
-        Text("فهرست مرسولات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(deliveries, key = { it.id }) { delivery ->
-                DeliveryCard(
-                    delivery = delivery,
-                    onNavigate = {
-                        val query = Uri.encode(delivery.address)
-                        val mapIntent = Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse("https://www.google.com/maps/search/?api=1&query=$query")
-                        )
-                        context.startActivity(mapIntent)
-                    },
-                    onSms = {
-                        if (delivery.phone.isBlank()) {
-                            Toast.makeText(context, "شماره گیرنده هنوز از سامانه دریافت نشده است", Toast.LENGTH_LONG).show()
-                        } else {
-                            val body = "سلام، پستچی هستم. حدود ۲ تا ۳ دقیقه دیگر به آدرس شما می‌رسم. لطفاً برای دریافت مرسوله به محل ورودی ساختمان مراجعه کنید."
-                            val smsIntent = Intent(Intent.ACTION_SENDTO).apply {
-                                data = Uri.parse("smsto:${delivery.phone}")
-                                putExtra("sms_body", body)
-                            }
-                            context.startActivity(smsIntent)
-                        }
-                    },
-                    onDelivered = {
-                        val index = deliveries.indexOfFirst { it.id == delivery.id }
-                        if (index >= 0) deliveries[index] = deliveries[index].copy(status = "تحویل شد")
-                    },
-                    onNotDelivered = {
-                        val index = deliveries.indexOfFirst { it.id == delivery.id }
-                        if (index >= 0) deliveries[index] = deliveries[index].copy(status = "عدم تحویل")
-                    }
-                )
+        Text("${filtered.size} مرسوله", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+        if (filtered.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("مرسوله‌ای با این مشخصات پیدا نشد", color = MutedText)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 100.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(filtered, key = { it.id }) { delivery ->
+                    DeliveryCard(
+                        delivery = delivery,
+                        onNavigate = { onNavigate(delivery) },
+                        onSms = { onSms(delivery) },
+                        onDelivered = { onDelivered(delivery) },
+                        onNotDelivered = { onNotDelivered(delivery) }
+                    )
+                }
             }
         }
     }
@@ -205,37 +451,98 @@ private fun DeliveryCard(
     onNavigate: () -> Unit,
     onSms: () -> Unit,
     onDelivered: () -> Unit,
-    onNotDelivered: () -> Unit
+    onNotDelivered: () -> Unit,
+    compact: Boolean = false
 ) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(14.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(delivery.recipient, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(delivery.status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(delivery.address)
-            Text("کد رهگیری: ${delivery.trackingCode}", style = MaterialTheme.typography.bodySmall)
-            if (delivery.phone.isNotBlank()) {
-                Text("تلفن: ${delivery.phone}", style = MaterialTheme.typography.bodySmall)
+    val statusColor = when (delivery.status) {
+        "تحویل شد" -> SuccessGreen
+        "عدم تحویل" -> Color(0xFFB33D48)
+        else -> WarningOrange
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFEAF0FC), modifier = Modifier.size(42.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Inventory2, contentDescription = null, tint = PostBlue)
+                    }
+                }
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(delivery.recipient, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("کد رهگیری: ${delivery.trackingCode}", style = MaterialTheme.typography.bodySmall, color = MutedText)
+                }
+                Surface(shape = RoundedCornerShape(50), color = statusColor.copy(alpha = 0.12f)) {
+                    Text(delivery.status, color = statusColor, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                }
             }
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onNavigate, modifier = Modifier.weight(1f)) { Text("مسیریابی") }
-                OutlinedButton(onClick = onSms, modifier = Modifier.weight(1f)) { Text("پیامک رسیدن") }
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = MutedText, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(delivery.address, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF42516A), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = onDelivered,
-                    modifier = Modifier.weight(1f),
-                    enabled = delivery.status == "در انتظار تحویل"
-                ) { Text("تحویل شد") }
-                OutlinedButton(
-                    onClick = onNotDelivered,
-                    modifier = Modifier.weight(1f),
-                    enabled = delivery.status == "در انتظار تحویل"
-                ) { Text("عدم تحویل") }
+            if (!compact) {
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onNavigate, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                        Icon(Icons.Outlined.LocationOn, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("مسیریابی")
+                    }
+                    OutlinedButton(onClick = onSms, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                        Icon(Icons.Outlined.Sms, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("پیامک رسیدن")
+                    }
+                }
+                if (delivery.status == "در انتظار تحویل") {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onDelivered,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen)
+                        ) {
+                            Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("تحویل شد")
+                        }
+                        OutlinedButton(onClick = onNotDelivered, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                            Icon(Icons.Outlined.Cancel, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("عدم تحویل")
+                        }
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onNavigate, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("مسیریابی") }
+                    OutlinedButton(onClick = onSms, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("پیامک") }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun PerformanceScreen(modifier: Modifier, total: Int, pending: Int, delivered: Int, failed: Int) {
+    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("گزارش عملکرد امروز", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("خلاصه وضعیت مرسولات ثبت‌شده روی این دستگاه", color = MutedText, style = MaterialTheme.typography.bodyMedium)
+        StatCard("کل مرسولات", total.toString(), Color(0xFFE4ECFF), PostBlue, Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatCard("تحویل‌شده", delivered.toString(), Color(0xFFE1F5EC), SuccessGreen, Modifier.weight(1f))
+            StatCard("عدم تحویل", failed.toString(), Color(0xFFFFE8E8), Color(0xFFB33D48), Modifier.weight(1f))
+        }
+        StatCard("باقی‌مانده برای توزیع", pending.toString(), Color(0xFFFFF1DB), WarningOrange, Modifier.fillMaxWidth())
+        Text("توجه: این گزارش فعلاً فقط بر اساس اطلاعات همین اجرای برنامه است؛ با اضافه شدن پایگاه داده، آمار پس از بستن برنامه نیز حفظ می‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
     }
 }
