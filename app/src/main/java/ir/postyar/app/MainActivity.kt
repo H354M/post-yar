@@ -160,6 +160,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
     var isLoggedIn by remember { mutableStateOf(employeeCode.isNotBlank()) }
     val shiftPrefs = remember { context.getSharedPreferences("postyar_shift", android.content.Context.MODE_PRIVATE) }
     var shiftStartedAt by remember { mutableStateOf(shiftPrefs.getLong("started_at", 0L).takeIf { it > 0L }) }
+    var activeShiftId by remember { mutableStateOf(shiftPrefs.getString("shift_id", null)) }
 
     if (!isLoggedIn) {
         LoginScreen(onLogin = { code ->
@@ -227,7 +228,8 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
         scope.launch {
             parcelDao.update(delivery.copy(
                 status = status,
-                failureReason = if (status == "عدم تحویل") failureReason else null
+                failureReason = if (status == "عدم تحویل") failureReason else null,
+                deliveredAt = if (status == "تحویل شد") System.currentTimeMillis() else null
             ))
         }
     }
@@ -337,7 +339,14 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                         ).show()
                     }
                 },
-                onDelete = { item -> scope.launch { parcelDao.delete(item) } }
+                onDelete = { item -> scope.launch { parcelDao.delete(item) } },
+                activeShiftId = activeShiftId,
+                onAssignToShift = { item ->
+                    val currentShift = activeShiftId
+                    if (currentShift != null) scope.launch {
+                        parcelDao.update(item.copy(shiftId = if (item.shiftId == currentShift) null else currentShift))
+                    }
+                }
             )
             else -> PerformanceScreen(
                 modifier = Modifier.padding(padding),
@@ -347,14 +356,19 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 failed = failed,
                 employeeCode = employeeCode,
                 shiftStartedAt = shiftStartedAt,
+                activeShiftId = activeShiftId,
+                deliveries = deliveries,
                 onShiftToggle = {
                     if (shiftStartedAt == null) {
                         val started = System.currentTimeMillis()
-                        shiftPrefs.edit().putLong("started_at", started).apply()
+                        val newShiftId = java.util.UUID.randomUUID().toString()
+                        shiftPrefs.edit().putLong("started_at", started).putString("shift_id", newShiftId).apply()
+                        activeShiftId = newShiftId
                         shiftStartedAt = started
                         Toast.makeText(context, "مأموریت توزیع آغاز شد", Toast.LENGTH_SHORT).show()
                     } else {
-                        shiftPrefs.edit().remove("started_at").apply()
+                        shiftPrefs.edit().remove("started_at").remove("shift_id").apply()
+                        activeShiftId = null
                         shiftStartedAt = null
                         Toast.makeText(context, "مأموریت پایان یافت", Toast.LENGTH_SHORT).show()
                     }
@@ -523,7 +537,9 @@ private fun ParcelScreen(
     onNotDelivered: (Delivery, String) -> Unit,
     onSaveEdit: (Delivery) -> Unit,
     onAdd: (Delivery) -> Unit,
-    onDelete: (Delivery) -> Unit
+    onDelete: (Delivery) -> Unit,
+    activeShiftId: String?,
+    onAssignToShift: (Delivery) -> Unit
 ) {
     var editingParcel by remember { mutableStateOf<Delivery?>(null) }
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
@@ -587,7 +603,9 @@ private fun ParcelScreen(
                         onDelivered = { onDelivered(delivery) },
                         onNotDelivered = { reason -> onNotDelivered(delivery, reason) },
                         onEdit = { editingParcel = delivery },
-                        onDelete = { deletingParcel = delivery }
+                        onDelete = { deletingParcel = delivery },
+                        activeShiftId = activeShiftId,
+                        onAssignToShift = { onAssignToShift(delivery) }
                     )
                 }
             }
@@ -693,7 +711,9 @@ private fun DeliveryCard(
     onNotDelivered: (String) -> Unit,
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
-    compact: Boolean = false
+    compact: Boolean = false,
+    activeShiftId: String? = null,
+    onAssignToShift: () -> Unit = {}
 ) {
     val statusColor = when (delivery.status) {
         "تحویل شد" -> SuccessGreen
@@ -746,6 +766,11 @@ private fun DeliveryCard(
                         Icon(Icons.Outlined.Sms, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("پیامک رسیدن")
+                    }
+                }
+                if (activeShiftId != null) {
+                    OutlinedButton(onClick = onAssignToShift, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                        Text(if (delivery.shiftId == activeShiftId) "حذف از مأموریت جاری" else "افزودن به مأموریت جاری")
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -851,11 +876,18 @@ private fun PerformanceScreen(
     failed: Int,
     employeeCode: String,
     shiftStartedAt: Long?,
+    activeShiftId: String?,
+    deliveries: List<Delivery>,
     onShiftToggle: () -> Unit
 ) {
     val shiftTime = shiftStartedAt?.let {
         java.text.SimpleDateFormat("HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date(it))
     }
+    val shiftDeliveries = if (activeShiftId == null) emptyList() else deliveries.filter { it.shiftId == activeShiftId }
+    val shiftDelivered = shiftDeliveries.count { it.status == "تحویل شد" }
+    val shiftPending = shiftDeliveries.count { it.status == "در انتظار تحویل" }
+    val shiftFailed = shiftDeliveries.count { it.status == "عدم تحویل" }
+    val shiftProgress = if (shiftDeliveries.isEmpty()) 0f else (shiftDelivered + shiftFailed).toFloat() / shiftDeliveries.size
     Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("گزارش عملکرد امروز", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("خلاصه وضعیت مرسولات ثبت‌شده روی این دستگاه", color = MutedText, style = MaterialTheme.typography.bodyMedium)
@@ -885,6 +917,27 @@ private fun PerformanceScreen(
                     Text(if (shiftStartedAt == null) "شروع مأموریت توزیع" else "پایان مأموریت")
                 }
                 Text("وضعیت مأموریت روی همین دستگاه ذخیره می‌شود؛ ثبت رسمی شیفت پس از اتصال به سامانه مرکزی فعال خواهد شد.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("پیشرفت مأموریت جاری", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PostNavy)
+                if (activeShiftId == null) {
+                    Text("برای مشاهده آمار، ابتدا مأموریت را شروع کنید.", color = MutedText)
+                } else {
+                    Text("${shiftDeliveries.size} مرسوله تخصیص‌یافته به این مأموریت")
+                    androidx.compose.material3.LinearProgressIndicator(progress = { shiftProgress }, modifier = Modifier.fillMaxWidth())
+                    Text("${(shiftProgress * 100).toInt()}٪ تکمیل شده", color = SuccessGreen, fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("تحویل: $shiftDelivered", color = SuccessGreen)
+                        Text("ناموفق: $shiftFailed", color = Color(0xFFB33D48))
+                        Text("باقی‌مانده: $shiftPending", color = WarningOrange)
+                    }
+                }
             }
         }
         Card(
