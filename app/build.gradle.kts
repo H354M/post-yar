@@ -27,6 +27,33 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
+val generatedVazirmatnRes = layout.buildDirectory.dir("generated/res/vazirmatn")
+android.sourceSets.getByName("main").res.srcDir(generatedVazirmatnRes)
+
+val downloadVazirmatnFonts by tasks.registering {
+    val fontFiles = mapOf(
+        "vazirmatn_regular.ttf" to "https://fonts.gstatic.com/s/vazirmatn/v16/Dxx78j6PP2D_kU2muijPEe1n2vVbfJRklWgzOReZ72DF_QY.ttf",
+        "vazirmatn_bold.ttf" to "https://fonts.gstatic.com/s/vazirmatn/v16/Dxx78j6PP2D_kU2muijPEe1n2vVbfJRklY80OReZ72DF_QY.ttf"
+    )
+    outputs.files(fontFiles.keys.map { generatedVazirmatnRes.get().file("font/$it") })
+    doLast {
+        val fontDir = generatedVazirmatnRes.get().dir("font").asFile
+        fontDir.mkdirs()
+        fontFiles.forEach { (fileName, sourceUrl) ->
+            val target = fontDir.resolve(fileName)
+            if (!target.exists() || target.length() == 0L) {
+                java.net.URL(sourceUrl).openStream().use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+        }
+    }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(downloadVazirmatnFonts)
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)

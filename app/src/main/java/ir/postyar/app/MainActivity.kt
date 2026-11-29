@@ -79,6 +79,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -94,9 +96,17 @@ private val MutedText = Color(0xFF68758A)
 private val SuccessGreen = Color(0xFF16845B)
 private val WarningOrange = Color(0xFFB96A16)
 
+private val PostYarFontFamily = FontFamily(
+    Font(R.font.vazirmatn_regular, FontWeight.Normal),
+    Font(R.font.vazirmatn_bold, FontWeight.Bold)
+)
+
 private fun enlargedTypography(): Typography {
     val base = Typography()
-    fun androidx.compose.ui.text.TextStyle.bump() = copy(fontSize = fontSize * 1.3f)
+    fun androidx.compose.ui.text.TextStyle.bump() = copy(
+        fontSize = fontSize * 1.3f,
+        fontFamily = PostYarFontFamily
+    )
     return base.copy(
         displayLarge = base.displayLarge.bump(), displayMedium = base.displayMedium.bump(), displaySmall = base.displaySmall.bump(),
         headlineLarge = base.headlineLarge.bump(), headlineMedium = base.headlineMedium.bump(), headlineSmall = base.headlineSmall.bump(),
