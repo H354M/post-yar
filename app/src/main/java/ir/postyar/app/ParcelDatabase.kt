@@ -31,6 +31,18 @@ data class Delivery(
     val deliveredAt: Long? = null
 )
 
+@Entity(tableName = "shifts")
+data class ShiftRecord(
+    @PrimaryKey val id: String,
+    val employeeCode: String,
+    val startedAt: Long,
+    val endedAt: Long? = null,
+    val totalCount: Int = 0,
+    val deliveredCount: Int = 0,
+    val failedCount: Int = 0,
+    val pendingCount: Int = 0
+)
+
 @Dao
 interface ParcelDao {
     @Query("SELECT * FROM parcels ORDER BY id DESC")
@@ -47,9 +59,18 @@ interface ParcelDao {
 
     @Query("SELECT COUNT(*) FROM parcels")
     suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertShift(shift: ShiftRecord)
+
+    @Update
+    suspend fun updateShift(shift: ShiftRecord)
+
+    @Query("SELECT * FROM shifts WHERE endedAt IS NOT NULL ORDER BY endedAt DESC")
+    fun observeShiftHistory(): Flow<List<ShiftRecord>>
 }
 
-@Database(entities = [Delivery::class], version = 3, exportSchema = false)
+@Database(entities = [Delivery::class, ShiftRecord::class], version = 4, exportSchema = false)
 abstract class ParcelDatabase : RoomDatabase() {
     abstract fun parcelDao(): ParcelDao
 
@@ -67,6 +88,21 @@ abstract class ParcelDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                database.execSQL("""CREATE TABLE IF NOT EXISTS shifts (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    employeeCode TEXT NOT NULL,
+                    startedAt INTEGER NOT NULL,
+                    endedAt INTEGER,
+                    totalCount INTEGER NOT NULL,
+                    deliveredCount INTEGER NOT NULL,
+                    failedCount INTEGER NOT NULL,
+                    pendingCount INTEGER NOT NULL
+                )""".trimIndent())
+            }
+        }
+
         @Volatile private var INSTANCE: ParcelDatabase? = null
 
         fun get(context: Context): ParcelDatabase =
@@ -75,7 +111,7 @@ abstract class ParcelDatabase : RoomDatabase() {
                     context.applicationContext,
                     ParcelDatabase::class.java,
                     "postyar.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
     }
 }
