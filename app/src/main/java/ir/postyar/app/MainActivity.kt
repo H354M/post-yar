@@ -342,7 +342,8 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 total = deliveries.size,
                 pending = pending,
                 delivered = delivered,
-                failed = failed
+                failed = failed,
+                employeeCode = employeeCode
             )
         }
         }
@@ -827,10 +828,28 @@ private fun DeliveryCard(
 }
 
 @Composable
-private fun PerformanceScreen(modifier: Modifier, total: Int, pending: Int, delivered: Int, failed: Int) {
+private fun PerformanceScreen(modifier: Modifier, total: Int, pending: Int, delivered: Int, failed: Int, employeeCode: String) {
     Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("گزارش عملکرد امروز", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("خلاصه وضعیت مرسولات ثبت‌شده روی این دستگاه", color = MutedText, style = MaterialTheme.typography.bodyMedium)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("پروفایل پستچی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PostNavy)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("شماره پرسنلی", color = MutedText)
+                    Text(employeeCode, fontWeight = FontWeight.Bold, color = PostBlue)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("وضعیت حساب", color = MutedText)
+                    Text("ورود آزمایشی روی دستگاه", fontWeight = FontWeight.SemiBold, color = WarningOrange)
+                }
+                Text("اطلاعات شیفت و منطقه پس از اتصال به سامانه سازمانی نمایش داده می‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         StatCard("کل مرسولات", total.toString(), Color(0xFFE4ECFF), PostBlue, Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatCard("تحویل‌شده", delivered.toString(), Color(0xFFE1F5EC), SuccessGreen, Modifier.weight(1f))
