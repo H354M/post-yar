@@ -43,6 +43,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -211,6 +212,27 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
             .onFailure { Toast.makeText(context, "برنامه نقشه‌ای پیدا نشد", Toast.LENGTH_SHORT).show() }
     }
 
+    fun openMultiMap(selected: List<Delivery>) {
+        val valid = selected.filter {
+            it.address.isNotBlank() &&
+                !it.address.contains("پس از اتصال به سامانه پستی") &&
+                !it.address.contains("دریافت نشده")
+        }
+        if (valid.size < 2) {
+            Toast.makeText(context, "برای مسیریابی چندمرسوله‌ای حداقل دو آدرس کامل و معتبر لازم است", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (valid.size > 10) {
+            Toast.makeText(context, "در هر نوبت حداکثر ۱۰ مقصد را انتخاب کنید", Toast.LENGTH_LONG).show()
+            return
+        }
+        val destination = Uri.encode(valid.last().address)
+        val waypoints = valid.dropLast(1).joinToString("|") { Uri.encode(it.address) }
+        val url = "https://www.google.com/maps/dir/?api=1&destination=$destination&waypoints=$waypoints&travelmode=driving"
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { Toast.makeText(context, "امکان باز کردن مسیر در نقشه وجود ندارد", Toast.LENGTH_SHORT).show() }
+    }
+
     fun sendSms(delivery: Delivery) {
         if (delivery.phone.isBlank()) {
             Toast.makeText(context, "شماره گیرنده هنوز از سامانه دریافت نشده است", Toast.LENGTH_LONG).show()
@@ -341,6 +363,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                     }
                 },
                 onDelete = { item -> scope.launch { parcelDao.delete(item) } },
+                onMultiNavigate = { selected -> openMultiMap(selected) },
                 activeShiftId = activeShiftId,
                 onAssignToShift = { item ->
                     val currentShift = activeShiftId
@@ -565,9 +588,11 @@ private fun ParcelScreen(
     onAdd: (Delivery) -> Unit,
     onDelete: (Delivery) -> Unit,
     activeShiftId: String?,
-    onAssignToShift: (Delivery) -> Unit
+    onAssignToShift: (Delivery) -> Unit,
+    onMultiNavigate: (List<Delivery>) -> Unit
 ) {
     var editingParcel by remember { mutableStateOf<Delivery?>(null) }
+    var selectedParcelIds by remember { mutableStateOf(setOf<Long>()) }
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     val filters = listOf("همه", "در انتظار", "تحویل شد", "عدم تحویل")
@@ -611,6 +636,28 @@ private fun ParcelScreen(
             }
         }
         Text("${filtered.size} مرسوله", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+        if (selectedParcelIds.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF0FC)),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${selectedParcelIds.size} مرسوله برای مسیر انتخاب شده", color = PostNavy, fontWeight = FontWeight.SemiBold)
+                    Button(
+                        onClick = {
+                            val chosen = deliveries.filter { it.id in selectedParcelIds && it.status == "در انتظار تحویل" }
+                            onMultiNavigate(chosen)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("مسیریابی چندمرسوله‌ای") }
+                    TextButton(onClick = { selectedParcelIds = emptySet() }, modifier = Modifier.align(Alignment.End)) {
+                        Text("پاک کردن انتخاب‌ها")
+                    }
+                }
+            }
+        }
         if (filtered.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("مرسوله‌ای با این مشخصات پیدا نشد", color = MutedText)
@@ -631,7 +678,12 @@ private fun ParcelScreen(
                         onEdit = { editingParcel = delivery },
                         onDelete = { deletingParcel = delivery },
                         activeShiftId = activeShiftId,
-                        onAssignToShift = { onAssignToShift(delivery) }
+                        onAssignToShift = { onAssignToShift(delivery) },
+                        selectable = delivery.status == "در انتظار تحویل",
+                        selected = delivery.id in selectedParcelIds,
+                        onSelectionChange = { checked ->
+                            selectedParcelIds = if (checked) selectedParcelIds + delivery.id else selectedParcelIds - delivery.id
+                        }
                     )
                 }
             }
@@ -739,7 +791,10 @@ private fun DeliveryCard(
     onDelete: () -> Unit = {},
     compact: Boolean = false,
     activeShiftId: String? = null,
-    onAssignToShift: () -> Unit = {}
+    onAssignToShift: () -> Unit = {},
+    selectable: Boolean = false,
+    selected: Boolean = false,
+    onSelectionChange: (Boolean) -> Unit = {}
 ) {
     val statusColor = when (delivery.status) {
         "تحویل شد" -> SuccessGreen
@@ -756,6 +811,9 @@ private fun DeliveryCard(
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selectable) {
+                    Checkbox(checked = selected, onCheckedChange = onSelectionChange)
+                }
                 Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFEAF0FC), modifier = Modifier.size(42.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.Inventory2, contentDescription = null, tint = PostBlue)
