@@ -161,6 +161,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
     val shiftPrefs = remember { context.getSharedPreferences("postyar_shift", android.content.Context.MODE_PRIVATE) }
     var shiftStartedAt by remember { mutableStateOf(shiftPrefs.getLong("started_at", 0L).takeIf { it > 0L }) }
     var activeShiftId by remember { mutableStateOf(shiftPrefs.getString("shift_id", null)) }
+    val shiftHistory by parcelDao.observeShiftHistory().collectAsState(initial = emptyList())
 
     if (!isLoggedIn) {
         LoginScreen(onLogin = { code ->
@@ -358,6 +359,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 shiftStartedAt = shiftStartedAt,
                 activeShiftId = activeShiftId,
                 deliveries = deliveries,
+                shiftHistory = shiftHistory,
                 onShiftToggle = {
                     if (shiftStartedAt == null) {
                         val started = System.currentTimeMillis()
@@ -365,12 +367,36 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                         shiftPrefs.edit().putLong("started_at", started).putString("shift_id", newShiftId).apply()
                         activeShiftId = newShiftId
                         shiftStartedAt = started
+                        scope.launch {
+                            parcelDao.insertShift(ShiftRecord(id = newShiftId, employeeCode = employeeCode, startedAt = started))
+                        }
                         Toast.makeText(context, "مأموریت توزیع آغاز شد", Toast.LENGTH_SHORT).show()
                     } else {
+                        val endingAt = System.currentTimeMillis()
+                        val finishedId = activeShiftId
+                        val finishedParcels = deliveries.filter { it.shiftId == finishedId }
+                        val finishedDelivered = finishedParcels.count { it.status == "تحویل شد" }
+                        val finishedFailed = finishedParcels.count { it.status == "عدم تحویل" }
+                        scope.launch {
+                            if (finishedId != null) {
+                                parcelDao.updateShift(
+                                    ShiftRecord(
+                                        id = finishedId,
+                                        employeeCode = employeeCode,
+                                        startedAt = shiftStartedAt ?: endingAt,
+                                        endedAt = endingAt,
+                                        totalCount = finishedParcels.size,
+                                        deliveredCount = finishedDelivered,
+                                        failedCount = finishedFailed,
+                                        pendingCount = finishedParcels.size - finishedDelivered - finishedFailed
+                                    )
+                                )
+                            }
+                        }
                         shiftPrefs.edit().remove("started_at").remove("shift_id").apply()
                         activeShiftId = null
                         shiftStartedAt = null
-                        Toast.makeText(context, "مأموریت پایان یافت", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "گزارش مأموریت ذخیره شد", Toast.LENGTH_SHORT).show()
                     }
                 }
             )
@@ -878,6 +904,7 @@ private fun PerformanceScreen(
     shiftStartedAt: Long?,
     activeShiftId: String?,
     deliveries: List<Delivery>,
+    shiftHistory: List<ShiftRecord>,
     onShiftToggle: () -> Unit
 ) {
     val shiftTime = shiftStartedAt?.let {
@@ -936,6 +963,29 @@ private fun PerformanceScreen(
                         Text("تحویل: $shiftDelivered", color = SuccessGreen)
                         Text("ناموفق: $shiftFailed", color = Color(0xFFB33D48))
                         Text("باقی‌مانده: $shiftPending", color = WarningOrange)
+                    }
+                }
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("تاریخچه مأموریت‌ها", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PostNavy)
+                if (shiftHistory.isEmpty()) {
+                    Text("هنوز مأموریت پایان‌یافته‌ای ثبت نشده است.", color = MutedText)
+                } else {
+                    shiftHistory.take(10).forEach { record ->
+                        val durationMinutes = ((record.endedAt ?: record.startedAt) - record.startedAt).coerceAtLeast(0L) / 60000L
+                        val durationLabel = if (durationMinutes >= 60) "${durationMinutes / 60} ساعت و ${durationMinutes % 60} دقیقه" else "${durationMinutes} دقیقه"
+                        val dateLabel = java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date(record.startedAt))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(dateLabel, fontWeight = FontWeight.SemiBold, color = PostNavy)
+                            Text("مدت: $durationLabel  •  کل: ${record.totalCount}  •  تحویل: ${record.deliveredCount}  •  ناموفق: ${record.failedCount}  •  باقی‌مانده: ${record.pendingCount}", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (record != shiftHistory.take(10).last()) HorizontalDivider(color = Color(0xFFE8ECF3))
                     }
                 }
             }
