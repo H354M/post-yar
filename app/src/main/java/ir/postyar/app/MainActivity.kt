@@ -592,7 +592,7 @@ private fun ParcelScreen(
     onMultiNavigate: (List<Delivery>) -> Unit
 ) {
     var editingParcel by remember { mutableStateOf<Delivery?>(null) }
-    var selectedParcelIds by remember { mutableStateOf(setOf<Int>()) }
+    var selectedParcelIds by remember { mutableStateOf(listOf<Int>()) }
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     val filters = listOf("همه", "در انتظار", "تحویل شد", "عدم تحویل")
@@ -644,15 +644,43 @@ private fun ParcelScreen(
             ) {
                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${selectedParcelIds.size} مرسوله برای مسیر انتخاب شده", color = PostNavy, fontWeight = FontWeight.SemiBold)
+                    selectedParcelIds.mapNotNull { id -> deliveries.find { it.id == id && it.status == "در انتظار تحویل" } }
+                        .forEachIndexed { index, parcel ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text("${index + 1}. ${parcel.recipient}", modifier = Modifier.weight(1f), color = PostNavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                TextButton(
+                                    enabled = index > 0,
+                                    onClick = {
+                                        val reordered = selectedParcelIds.toMutableList()
+                                        val item = reordered.removeAt(index)
+                                        reordered.add(index - 1, item)
+                                        selectedParcelIds = reordered
+                                    }
+                                ) { Text("↑") }
+                                TextButton(
+                                    enabled = index < selectedParcelIds.lastIndex,
+                                    onClick = {
+                                        val reordered = selectedParcelIds.toMutableList()
+                                        val item = reordered.removeAt(index)
+                                        reordered.add(index + 1, item)
+                                        selectedParcelIds = reordered
+                                    }
+                                ) { Text("↓") }
+                            }
+                        }
                     Button(
                         onClick = {
-                            val chosen = deliveries.filter { it.id in selectedParcelIds && it.status == "در انتظار تحویل" }
+                            val chosen = selectedParcelIds.mapNotNull { id -> deliveries.find { it.id == id && it.status == "در انتظار تحویل" } }
                             onMultiNavigate(chosen)
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     ) { Text("مسیریابی چندمرسوله‌ای") }
-                    TextButton(onClick = { selectedParcelIds = emptySet() }, modifier = Modifier.align(Alignment.End)) {
+                    TextButton(onClick = { selectedParcelIds = emptyList() }, modifier = Modifier.align(Alignment.End)) {
                         Text("پاک کردن انتخاب‌ها")
                     }
                 }
