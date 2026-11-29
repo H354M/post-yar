@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -54,6 +55,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
@@ -306,7 +308,9 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 onNavigate = { openMap(it) },
                 onSms = { sendSms(it) },
                 onDelivered = { updateStatus(it, "تحویل شد") },
-                onNotDelivered = { updateStatus(it, "عدم تحویل") }
+                onNotDelivered = { updateStatus(it, "عدم تحویل") },
+                onSaveEdit = { edited -> scope.launch { parcelDao.update(edited) } },
+                onDelete = { item -> scope.launch { parcelDao.delete(item) } }
             )
             else -> PerformanceScreen(
                 modifier = Modifier.padding(padding),
@@ -414,8 +418,12 @@ private fun ParcelScreen(
     onNavigate: (Delivery) -> Unit,
     onSms: (Delivery) -> Unit,
     onDelivered: (Delivery) -> Unit,
-    onNotDelivered: (Delivery) -> Unit
+    onNotDelivered: (Delivery) -> Unit,
+    onSaveEdit: (Delivery) -> Unit,
+    onDelete: (Delivery) -> Unit
 ) {
+    var editingParcel by remember { mutableStateOf<Delivery?>(null) }
+    var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
     val filters = listOf("همه", "در انتظار", "تحویل شد", "عدم تحویل")
     val filtered = deliveries.filter { delivery ->
         val matchesFilter = when (selectedFilter) {
@@ -466,12 +474,57 @@ private fun ParcelScreen(
                         onNavigate = { onNavigate(delivery) },
                         onSms = { onSms(delivery) },
                         onDelivered = { onDelivered(delivery) },
-                        onNotDelivered = { onNotDelivered(delivery) }
+                        onNotDelivered = { onNotDelivered(delivery) },
+                        onEdit = { editingParcel = delivery },
+                        onDelete = { deletingParcel = delivery }
                     )
                 }
             }
         }
     }
+}
+
+    editingParcel?.let { parcel ->
+        EditParcelDialog(parcel = parcel, onDismiss = { editingParcel = null }, onSave = { edited ->
+            onSaveEdit(edited)
+            editingParcel = null
+        })
+    }
+    deletingParcel?.let { parcel ->
+        AlertDialog(
+            onDismissRequest = { deletingParcel = null },
+            title = { Text("حذف مرسوله") },
+            text = { Text("مرسوله " + parcel.trackingCode + " از فهرست این دستگاه حذف شود؟ این کار قابل بازگشت نیست.") },
+            confirmButton = { TextButton(onClick = { onDelete(parcel); deletingParcel = null }) { Text("حذف", color = Color(0xFFB33D48)) } },
+            dismissButton = { TextButton(onClick = { deletingParcel = null }) { Text("انصراف") } }
+        )
+    }
+}
+
+@Composable
+private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onSave: (Delivery) -> Unit) {
+    var recipient by remember(parcel.id) { mutableStateOf(parcel.recipient) }
+    var address by remember(parcel.id) { mutableStateOf(parcel.address) }
+    var phone by remember(parcel.id) { mutableStateOf(parcel.phone) }
+    var trackingCode by remember(parcel.id) { mutableStateOf(parcel.trackingCode) }
+    val valid = recipient.isNotBlank() && address.isNotBlank() && trackingCode.isNotBlank()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ویرایش اطلاعات مرسوله", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(value = recipient, onValueChange = { recipient = it }, label = { Text("نام گیرنده") }, singleLine = true)
+                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, singleLine = true)
+                OutlinedTextField(value = trackingCode, onValueChange = { trackingCode = it }, label = { Text("کد رهگیری") }, singleLine = true)
+                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("آدرس کامل") }, minLines = 2)
+                Text("وضعیت مرسوله: " + parcel.status, color = MutedText, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(enabled = valid, onClick = {
+            onSave(parcel.copy(recipient = recipient.trim(), address = address.trim(), phone = phone.trim(), trackingCode = trackingCode.trim()))
+        }) { Text("ذخیره تغییرات") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
 }
 
 @Composable
@@ -481,6 +534,8 @@ private fun DeliveryCard(
     onSms: () -> Unit,
     onDelivered: () -> Unit,
     onNotDelivered: () -> Unit,
+    onEdit: () -> Unit = {},
+    onDelete: () -> Unit = {},
     compact: Boolean = false
 ) {
     val statusColor = when (delivery.status) {
@@ -529,6 +584,10 @@ private fun DeliveryCard(
                         Spacer(Modifier.width(5.dp))
                         Text("پیامک رسیدن")
                     }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("ویرایش اطلاعات") }
+                    OutlinedButton(onClick = onDelete, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("حذف مرسوله", color = Color(0xFFB33D48)) }
                 }
                 if (delivery.status == "در انتظار تحویل") {
                     Spacer(Modifier.height(8.dp))
