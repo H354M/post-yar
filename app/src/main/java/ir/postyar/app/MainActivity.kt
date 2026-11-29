@@ -74,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -155,6 +156,18 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedFilter by remember { mutableStateOf("همه") }
     var searchQuery by remember { mutableStateOf("") }
+    var employeeCode by remember { mutableStateOf(context.getSharedPreferences("postyar_session", android.content.Context.MODE_PRIVATE).getString("employee_code", "").orEmpty()) }
+    var isLoggedIn by remember { mutableStateOf(employeeCode.isNotBlank()) }
+
+    if (!isLoggedIn) {
+        LoginScreen(onLogin = { code ->
+            context.getSharedPreferences("postyar_session", android.content.Context.MODE_PRIVATE)
+                .edit().putString("employee_code", code).apply()
+            employeeCode = code
+            isLoggedIn = true
+        })
+        return
+    }
 
     fun scanParcel() {
         onScan { raw ->
@@ -232,7 +245,12 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                     }
                 },
                 actions = {
-                    Surface(shape = CircleShape, color = Color(0xFFE8EEFA), modifier = Modifier.padding(end = 16.dp)) {
+                    TextButton(onClick = {
+                        context.getSharedPreferences("postyar_session", android.content.Context.MODE_PRIVATE).edit().remove("employee_code").apply()
+                        employeeCode = ""
+                        isLoggedIn = false
+                    }) { Text("خروج") }
+                    Surface(shape = CircleShape, color = Color(0xFFE8EEFA), modifier = Modifier.padding(end = 12.dp)) {
                         Text("پ", modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp), color = PostBlue, fontWeight = FontWeight.Bold)
                     }
                 },
@@ -327,6 +345,67 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 failed = failed
             )
         }
+        }
+    }
+}
+
+
+@Composable
+private fun LoginScreen(onLogin: (String) -> Unit) {
+    var employeeCode by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(shape = RoundedCornerShape(24.dp), color = Color(0xFFE8EEFA), modifier = Modifier.size(76.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Inventory2, contentDescription = null, tint = PostBlue, modifier = Modifier.size(38.dp))
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("ورود به پست‌یار", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = PostNavy)
+        Spacer(Modifier.height(8.dp))
+        Text("برای شروع کار، اطلاعات پرسنلی خود را وارد کنید", color = MutedText, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(26.dp))
+        OutlinedTextField(
+            value = employeeCode,
+            onValueChange = { employeeCode = it.filter { ch -> ch.isDigit() }.take(12) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("شماره پرسنلی") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp)
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("رمز عبور") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            shape = RoundedCornerShape(14.dp)
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = { onLogin(employeeCode.trim()) },
+            enabled = employeeCode.isNotBlank() && password.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(14.dp)
+        ) { Text("ورود به حساب") }
+        Spacer(Modifier.height(18.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4E5))
+        ) {
+            Text(
+                "حالت آزمایشی: ورود فعلاً روی همین دستگاه ثبت می‌شود و رمز عبور با سرور بررسی نمی‌شود. برای استفاده سازمانی باید سرویس احراز هویت اداره پست متصل شود.",
+                modifier = Modifier.padding(14.dp),
+                color = Color(0xFF8A5418),
+                style = MaterialTheme.typography.bodySmall
+            )
         }
     }
 }
@@ -634,6 +713,10 @@ private fun DeliveryCard(
                 Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = MutedText, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(delivery.address, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF42516A), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis)
+            }
+            if (delivery.status == "عدم تحویل" && !delivery.failureReason.isNullOrBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text("علت عدم تحویل: ${delivery.failureReason}", color = Color(0xFFB33D48), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
             }
             if (!compact) {
                 Spacer(Modifier.height(14.dp))
