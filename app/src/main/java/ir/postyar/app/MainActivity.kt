@@ -13,6 +13,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -148,6 +152,25 @@ class MainActivity : ComponentActivity() {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AnimatedActionIcon(
+    imageVector: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String?,
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface
+) {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.82f else 1f, tween(130), label = "action-icon-scale")
+    val rotation by animateFloatAsState(if (pressed) -9f else 0f, tween(130), label = "action-icon-rotation")
+    Icon(imageVector, contentDescription, tint = tint, modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale; rotationZ = rotation })
+}
+
+@Composable
+private fun AnimatedNavIcon(imageVector: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean) {
+    val scale by animateFloatAsState(if (selected) 1.16f else 1f, tween(190), label = "navigation-icon-scale")
+    Icon(imageVector, contentDescription = null, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+}
 @Composable
 private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit) {
     val context = LocalContext.current
@@ -297,19 +320,19 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
+                    icon = { AnimatedNavIcon(Icons.Outlined.Home, selectedTab == 0) },
                     label = { Text("خانه") }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Outlined.Inventory2, contentDescription = null) },
+                    icon = { AnimatedNavIcon(Icons.Outlined.Inventory2, selectedTab == 1) },
                     label = { Text("مرسولات") }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Outlined.Assignment, contentDescription = null) },
+                    icon = { AnimatedNavIcon(Icons.Outlined.Assignment, selectedTab == 2) },
                     label = { Text("عملکرد") }
                 )
             }
@@ -875,6 +898,10 @@ private fun DeliveryCard(
     }
     var pendingStatus by remember(delivery.id) { mutableStateOf<String?>(null) }
     var showFailureReasonDialog by remember(delivery.id) { mutableStateOf(false) }
+    val navigateInteraction = remember(delivery.id) { MutableInteractionSource() }
+    val smsInteraction = remember(delivery.id) { MutableInteractionSource() }
+    val deliveredInteraction = remember(delivery.id) { MutableInteractionSource() }
+    val failedInteraction = remember(delivery.id) { MutableInteractionSource() }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -913,13 +940,13 @@ private fun DeliveryCard(
             if (!compact) {
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onNavigate, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                        Icon(Icons.Outlined.LocationOn, contentDescription = null, modifier = Modifier.size(17.dp))
+                    OutlinedButton(onClick = onNavigate, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), interactionSource = navigateInteraction) {
+                        AnimatedActionIcon(Icons.Outlined.LocationOn, "مسیریابی", navigateInteraction, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("مسیریابی")
                     }
-                    OutlinedButton(onClick = onSms, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                        Icon(Icons.Outlined.Sms, contentDescription = null, modifier = Modifier.size(17.dp))
+                    OutlinedButton(onClick = onSms, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), interactionSource = smsInteraction) {
+                        AnimatedActionIcon(Icons.Outlined.Sms, "پیامک رسیدن", smsInteraction, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("پیامک رسیدن")
                     }
@@ -940,14 +967,15 @@ private fun DeliveryCard(
                             onClick = { pendingStatus = "تحویل شد" },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen)
+                            colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                            interactionSource = deliveredInteraction
                         ) {
-                            Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(17.dp))
+                            AnimatedActionIcon(Icons.Outlined.CheckCircle, "تحویل شد", deliveredInteraction, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(5.dp))
                             Text("تحویل شد")
                         }
-                        OutlinedButton(onClick = { pendingStatus = "عدم تحویل" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                            Icon(Icons.Outlined.Cancel, contentDescription = null, modifier = Modifier.size(17.dp))
+                        OutlinedButton(onClick = { pendingStatus = "عدم تحویل" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), interactionSource = failedInteraction) {
+                            AnimatedActionIcon(Icons.Outlined.Cancel, "عدم تحویل", failedInteraction, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(5.dp))
                             Text("عدم تحویل")
                         }
