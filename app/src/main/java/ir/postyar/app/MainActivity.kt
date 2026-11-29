@@ -208,8 +208,13 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
             .onFailure { Toast.makeText(context, "برنامه پیامک در دسترس نیست", Toast.LENGTH_SHORT).show() }
     }
 
-    fun updateStatus(delivery: Delivery, status: String) {
-        scope.launch { parcelDao.update(delivery.copy(status = status)) }
+    fun updateStatus(delivery: Delivery, status: String, failureReason: String? = null) {
+        scope.launch {
+            parcelDao.update(delivery.copy(
+                status = status,
+                failureReason = if (status == "عدم تحویل") failureReason else null
+            ))
+        }
     }
 
     val pending = deliveries.count { it.status == "در انتظار تحویل" }
@@ -300,7 +305,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 onNavigate = { openMap(it) },
                 onSms = { sendSms(it) },
                 onDelivered = { updateStatus(it, "تحویل شد") },
-                onNotDelivered = { updateStatus(it, "عدم تحویل") },
+                onNotDelivered = { delivery, reason -> updateStatus(delivery, "عدم تحویل", reason) },
                 onSaveEdit = { edited -> scope.launch { parcelDao.update(edited) } },
                 onAdd = { item ->
                     scope.launch {
@@ -420,7 +425,7 @@ private fun ParcelScreen(
     onNavigate: (Delivery) -> Unit,
     onSms: (Delivery) -> Unit,
     onDelivered: (Delivery) -> Unit,
-    onNotDelivered: (Delivery) -> Unit,
+    onNotDelivered: (Delivery, String) -> Unit,
     onSaveEdit: (Delivery) -> Unit,
     onAdd: (Delivery) -> Unit,
     onDelete: (Delivery) -> Unit
@@ -485,7 +490,7 @@ private fun ParcelScreen(
                         onNavigate = { onNavigate(delivery) },
                         onSms = { onSms(delivery) },
                         onDelivered = { onDelivered(delivery) },
-                        onNotDelivered = { onNotDelivered(delivery) },
+                        onNotDelivered = { reason -> onNotDelivered(delivery, reason) },
                         onEdit = { editingParcel = delivery },
                         onDelete = { deletingParcel = delivery }
                     )
@@ -590,7 +595,7 @@ private fun DeliveryCard(
     onNavigate: () -> Unit,
     onSms: () -> Unit,
     onDelivered: () -> Unit,
-    onNotDelivered: () -> Unit,
+    onNotDelivered: (String) -> Unit,
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
     compact: Boolean = false
@@ -601,6 +606,7 @@ private fun DeliveryCard(
         else -> WarningOrange
     }
     var pendingStatus by remember(delivery.id) { mutableStateOf<String?>(null) }
+    var showFailureReasonDialog by remember(delivery.id) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -676,6 +682,40 @@ private fun DeliveryCard(
             }
         }
     }
+    if (showFailureReasonDialog) {
+        val reasons = listOf(
+            "گیرنده حضور نداشت",
+            "آدرس ناقص یا اشتباه بود",
+            "گیرنده از دریافت امتناع کرد",
+            "امکان دسترسی به محل وجود نداشت"
+        )
+        AlertDialog(
+            onDismissRequest = { showFailureReasonDialog = false },
+            title = { Text("علت عدم تحویل را مشخص کنید") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("برای ثبت عدم تحویل، انتخاب علت الزامی است.")
+                    reasons.forEach { reason ->
+                        OutlinedButton(
+                            onClick = {
+                                onNotDelivered(reason)
+                                showFailureReasonDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(reason)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showFailureReasonDialog = false }) { Text("انصراف") }
+            }
+        )
+    }
+
     pendingStatus?.let { nextStatus ->
         AlertDialog(
             onDismissRequest = { pendingStatus = null },
@@ -690,7 +730,11 @@ private fun DeliveryCard(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (nextStatus == "تحویل شد") onDelivered() else onNotDelivered()
+                    if (nextStatus == "تحویل شد") {
+                        onDelivered()
+                    } else {
+                        showFailureReasonDialog = true
+                    }
                     pendingStatus = null
                 }) { Text("بله، تأیید می‌کنم") }
             },
