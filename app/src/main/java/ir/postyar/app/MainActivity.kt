@@ -650,6 +650,7 @@ private fun ParcelScreen(
         matchesFilter && (searchQuery.isBlank() ||
             delivery.recipient.contains(searchQuery, ignoreCase = true) ||
             delivery.trackingCode.contains(searchQuery, ignoreCase = true) ||
+            delivery.phone.contains(searchQuery, ignoreCase = true) ||
             delivery.address.contains(searchQuery, ignoreCase = true))
     }
 
