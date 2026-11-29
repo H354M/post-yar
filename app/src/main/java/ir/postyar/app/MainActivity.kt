@@ -603,6 +603,7 @@ private fun ParcelScreen(
     var selectedParcelIds by remember { mutableStateOf(listOf<Int>()) }
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showMultiRouteOptions by remember { mutableStateOf(false) }
     val filters = listOf("همه", "در انتظار", "تحویل شد", "عدم تحویل")
     val filtered = deliveries.filter { delivery ->
         val matchesFilter = when (selectedFilter) {
@@ -681,13 +682,10 @@ private fun ParcelScreen(
                             }
                         }
                     Button(
-                        onClick = {
-                            val chosen = selectedParcelIds.mapNotNull { id -> deliveries.find { it.id == id && it.status == "در انتظار تحویل" } }
-                            onMultiNavigate(chosen)
-                        },
+                        onClick = { showMultiRouteOptions = true },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
-                    ) { Text("مسیریابی چندمرسوله‌ای") }
+                    ) { Text("انتخاب روش مسیریابی چندمرسوله‌ای") }
                     TextButton(onClick = { selectedParcelIds = emptyList() }, modifier = Modifier.align(Alignment.End)) {
                         Text("پاک کردن انتخاب‌ها")
                     }
@@ -724,6 +722,44 @@ private fun ParcelScreen(
                 }
             }
         }
+    }
+
+    if (showMultiRouteOptions) {
+        val chosenStops = selectedParcelIds.mapNotNull { id ->
+            deliveries.find { it.id == id && it.status == "در انتظار تحویل" }
+        }
+        AlertDialog(
+            onDismissRequest = { showMultiRouteOptions = false },
+            title = { Text("روش مسیریابی چندمرسوله‌ای", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("ترتیب توقف‌ها مطابق فهرست زیر است. می‌توانید مسیر یک‌جا را در Google Maps باز کنید یا هر توقف را جداگانه با برنامه دلخواه مسیریابی کنید.")
+                    Text("مسیر انتخاب‌شده: ${chosenStops.size} توقف", color = PostBlue, fontWeight = FontWeight.SemiBold)
+                    chosenStops.forEachIndexed { index, stop ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("${index + 1}. ${stop.recipient}", modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            TextButton(onClick = { onNavigate(stop) }) { Text("مسیریابی توقف") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = chosenStops.size >= 2,
+                    onClick = {
+                        showMultiRouteOptions = false
+                        onMultiNavigate(chosenStops)
+                    }
+                ) { Text("مسیر یک‌جای Google Maps") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMultiRouteOptions = false }) { Text("بستن") }
+            }
+        )
     }
 
     if (showAddDialog) {
