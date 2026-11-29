@@ -26,7 +26,9 @@ data class Delivery(
     val trackingCode: String,
     val phone: String,
     val status: String = "در انتظار تحویل",
-    val failureReason: String? = null
+    val failureReason: String? = null,
+    val shiftId: String? = null,
+    val deliveredAt: Long? = null
 )
 
 @Dao
@@ -47,7 +49,7 @@ interface ParcelDao {
     suspend fun count(): Int
 }
 
-@Database(entities = [Delivery::class], version = 2, exportSchema = false)
+@Database(entities = [Delivery::class], version = 3, exportSchema = false)
 abstract class ParcelDatabase : RoomDatabase() {
     abstract fun parcelDao(): ParcelDao
 
@@ -55,6 +57,13 @@ abstract class ParcelDatabase : RoomDatabase() {
         private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
             override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE parcels ADD COLUMN failureReason TEXT")
+            }
+        }
+
+        private val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE parcels ADD COLUMN shiftId TEXT")
+                database.execSQL("ALTER TABLE parcels ADD COLUMN deliveredAt INTEGER")
             }
         }
 
@@ -66,7 +75,7 @@ abstract class ParcelDatabase : RoomDatabase() {
                     context.applicationContext,
                     ParcelDatabase::class.java,
                     "postyar.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }
