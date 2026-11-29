@@ -915,6 +915,7 @@ private fun PerformanceScreen(
     val shiftPending = shiftDeliveries.count { it.status == "در انتظار تحویل" }
     val shiftFailed = shiftDeliveries.count { it.status == "عدم تحویل" }
     val shiftProgress = if (shiftDeliveries.isEmpty()) 0f else (shiftDelivered + shiftFailed).toFloat() / shiftDeliveries.size
+    var selectedShiftRecord by remember { mutableStateOf<ShiftRecord?>(null) }
     Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("گزارش عملکرد امروز", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("خلاصه وضعیت مرسولات ثبت‌شده روی این دستگاه", color = MutedText, style = MaterialTheme.typography.bodyMedium)
@@ -984,6 +985,9 @@ private fun PerformanceScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(dateLabel, fontWeight = FontWeight.SemiBold, color = PostNavy)
                             Text("مدت: $durationLabel  •  کل: ${record.totalCount}  •  تحویل: ${record.deliveredCount}  •  ناموفق: ${record.failedCount}  •  باقی‌مانده: ${record.pendingCount}", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { selectedShiftRecord = record }) {
+                                Text("مشاهده جزئیات مأموریت")
+                            }
                         }
                         if (record != shiftHistory.take(10).last()) Surface(color = Color(0xFFE8ECF3), modifier = Modifier.fillMaxWidth().height(1.dp)) {}
                     }
@@ -1015,5 +1019,38 @@ private fun PerformanceScreen(
         }
         StatCard("باقی‌مانده برای توزیع", pending.toString(), Color(0xFFFFF1DB), WarningOrange, Modifier.fillMaxWidth())
         Text("این آمار از مرسولات ذخیره‌شده روی همین دستگاه محاسبه می‌شود و هنوز با سامانه مرکزی پست همگام‌سازی نمی‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+    }
+
+    selectedShiftRecord?.let { record ->
+        val startedLabel = java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date(record.startedAt))
+        val endedLabel = record.endedAt?.let {
+            java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date(it))
+        } ?: "ثبت نشده"
+        val durationMinutes = ((record.endedAt ?: record.startedAt) - record.startedAt).coerceAtLeast(0L) / 60000L
+        val durationLabel = if (durationMinutes >= 60) "${durationMinutes / 60} ساعت و ${durationMinutes % 60} دقیقه" else "${durationMinutes} دقیقه"
+        AlertDialog(
+            onDismissRequest = { selectedShiftRecord = null },
+            title = { Text("جزئیات مأموریت", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("شماره پرسنلی: ${record.employeeCode}")
+                    Text("شروع: $startedLabel")
+                    Text("پایان: $endedLabel")
+                    Text("مدت مأموریت: $durationLabel")
+                    Surface(color = Color(0xFFF4F6FA), shape = RoundedCornerShape(12.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("خلاصه مرسولات", fontWeight = FontWeight.Bold, color = PostNavy)
+                            Text("کل مرسولات: ${record.totalCount}")
+                            Text("تحویل‌شده: ${record.deliveredCount}", color = SuccessGreen)
+                            Text("عدم تحویل: ${record.failedCount}", color = Color(0xFFB33D48))
+                            Text("باقی‌مانده: ${record.pendingCount}", color = WarningOrange)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedShiftRecord = null }) { Text("بستن") }
+            }
+        )
     }
 }
