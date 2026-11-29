@@ -641,12 +641,13 @@ private fun ParcelScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var showMultiRouteOptions by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf("جدیدترین") }
-    val filters = listOf("همه", "در انتظار", "تحویل شد", "عدم تحویل")
+    val filters = listOf("همه", "در انتظار", "تحویل شد", "عدم تحویل", "مأموریت جاری")
     val filtered = deliveries.filter { delivery ->
         val matchesFilter = when (selectedFilter) {
             "در انتظار" -> delivery.status == "در انتظار تحویل"
             "تحویل شد" -> delivery.status == "تحویل شد"
             "عدم تحویل" -> delivery.status == "عدم تحویل"
+            "مأموریت جاری" -> activeShiftId != null && delivery.shiftId == activeShiftId
             else -> true
         }
         matchesFilter && (searchQuery.isBlank() ||
