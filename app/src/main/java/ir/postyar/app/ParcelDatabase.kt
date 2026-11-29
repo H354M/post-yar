@@ -3,6 +3,7 @@ package ir.postyar.app
 import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Delete
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.Insert
@@ -38,10 +39,8 @@ interface ParcelDao {
     @Update
     suspend fun update(delivery: Delivery)
 
-    @Query("DELETE FROM parcels WHERE id = :parcelId")
-    suspend fun deleteById(parcelId: Int)
-
-    suspend fun delete(delivery: Delivery) = deleteById(delivery.id)
+    @Delete
+    suspend fun delete(delivery: Delivery)
 
     @Query("SELECT COUNT(*) FROM parcels")
     suspend fun count(): Int
