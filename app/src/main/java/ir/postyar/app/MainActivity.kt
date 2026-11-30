@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -651,10 +653,18 @@ private fun ParcelScreen(
         }.map { it.id }.toSet()
         selectedParcelIds = selectedParcelIds.filter { it in validPendingIds }
     }
-    val filters = listOf("همه", "در انتظار", "تحویل شد", "عدم تحویل", "مأموریت جاری")
+    val filters = listOf("همه", "در انتظار", "آدرس ناقص", "تحویل شد", "عدم تحویل", "مأموریت جاری")
+    val incompleteAddressCount = deliveries.count { delivery ->
+        delivery.address.isBlank() ||
+            delivery.address.contains("پس از اتصال به سامانه پستی") ||
+            delivery.address.contains("دریافت نشده")
+    }
     val filtered = deliveries.filter { delivery ->
         val matchesFilter = when (selectedFilter) {
             "در انتظار" -> delivery.status == "در انتظار تحویل"
+            "آدرس ناقص" -> delivery.address.isBlank() ||
+                delivery.address.contains("پس از اتصال به سامانه پستی") ||
+                delivery.address.contains("دریافت نشده")
             "تحویل شد" -> delivery.status == "تحویل شد"
             "عدم تحویل" -> delivery.status == "عدم تحویل"
             "مأموریت جاری" -> activeShiftId != null && delivery.shiftId == activeShiftId
@@ -696,12 +706,20 @@ private fun ParcelScreen(
             singleLine = true,
             shape = RoundedCornerShape(16.dp)
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 10.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 10.dp)
+        ) {
             filters.forEach { filter ->
                 FilterChip(
                     selected = selectedFilter == filter,
                     onClick = { onFilterChange(filter) },
-                    label = { Text(filter, fontSize = 16.sp) }
+                    label = {
+                        Text(
+                            if (filter == "آدرس ناقص") "$filter ($incompleteAddressCount)" else filter,
+                            fontSize = 16.sp
+                        )
+                    }
                 )
             }
         }
