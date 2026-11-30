@@ -896,6 +896,17 @@ private fun ParcelScreen(
     }
 }
 
+private fun normalizePhoneInput(value: String): String = value.map { ch ->
+    when (ch) {
+        in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
+        in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
+        else -> ch
+    }
+}.filter { it.isDigit() }.take(11)
+
+private fun isValidIranMobile(phone: String): Boolean =
+    phone.isBlank() || (phone.length == 11 && phone.startsWith("09"))
+
 @Composable
 private fun AddParcelDialog(onDismiss: () -> Unit, onSave: (Delivery) -> Unit) {
     var recipient by remember { mutableStateOf("") }
@@ -910,9 +921,9 @@ private fun AddParcelDialog(onDismiss: () -> Unit, onSave: (Delivery) -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 OutlinedTextField(value = trackingCode, onValueChange = { trackingCode = it.trim() }, label = { Text("کد رهگیری") }, singleLine = true)
                 OutlinedTextField(value = recipient, onValueChange = { recipient = it }, label = { Text("نام گیرنده") }, singleLine = true)
-                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, singleLine = true)
+                OutlinedTextField(value = phone, onValueChange = { phone = normalizePhoneInput(it) }, label = { Text("شماره تماس") }, singleLine = true, supportingText = { Text(if (phone.isBlank()) "اختیاری" else if (isValidIranMobile(phone)) "شماره موبایل معتبر" else "شماره موبایل باید ۱۱ رقم و با 09 شروع شود") }, isError = phone.isNotBlank() && !isValidIranMobile(phone))
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("آدرس کامل") }, minLines = 2)
-                Text("نام گیرنده، کد رهگیری و آدرس الزامی هستند.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                Text("نام گیرنده، کد رهگیری و آدرس الزامی هستند؛ شماره تماس اختیاری است اما در صورت وارد کردن باید موبایل معتبر باشد.", color = MutedText, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
@@ -940,14 +951,14 @@ private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onSave: (D
     var address by remember(parcel.id) { mutableStateOf(parcel.address) }
     var phone by remember(parcel.id) { mutableStateOf(parcel.phone) }
     var trackingCode by remember(parcel.id) { mutableStateOf(parcel.trackingCode) }
-    val valid = recipient.isNotBlank() && address.isNotBlank() && trackingCode.isNotBlank()
+    val valid = recipient.isNotBlank() && address.isNotBlank() && trackingCode.isNotBlank() && isValidIranMobile(phone)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("ویرایش اطلاعات مرسوله", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 OutlinedTextField(value = recipient, onValueChange = { recipient = it }, label = { Text("نام گیرنده") }, singleLine = true)
-                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره تماس") }, singleLine = true)
+                OutlinedTextField(value = phone, onValueChange = { phone = normalizePhoneInput(it) }, label = { Text("شماره تماس") }, singleLine = true, supportingText = { Text(if (phone.isBlank()) "اختیاری" else if (isValidIranMobile(phone)) "شماره موبایل معتبر" else "شماره موبایل باید ۱۱ رقم و با 09 شروع شود") }, isError = phone.isNotBlank() && !isValidIranMobile(phone))
                 OutlinedTextField(value = trackingCode, onValueChange = {}, label = { Text("کد رهگیری (غیرقابل ویرایش)") }, singleLine = true, readOnly = true)
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("آدرس کامل") }, minLines = 2)
                 Text("وضعیت مرسوله: " + parcel.status, color = MutedText, style = MaterialTheme.typography.bodySmall)
