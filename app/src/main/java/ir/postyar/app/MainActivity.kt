@@ -1002,7 +1002,13 @@ private fun LoginScreen(onLogin: (String) -> Unit) {
                 "حالت آزمایشی: ورود فعلاً روی همین دستگاه ثبت می‌شود و رمز عبور با سرور بررسی نمی‌شود. برای استفاده سازمانی باید سرویس احراز هویت اداره پست متصل شود.",
                 modifier = Modifier.padding(14.dp),
                 color = Color(0xFF8A5418),
-                style = MaterialTheme.typography.@Composable
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+@Composable
 private fun HomeScreen(
     modifier: Modifier,
     total: Int,
@@ -1019,17 +1025,9 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
-            Card(
-                shape = RoundedCornerShape(30.dp),
-                colors = CardDefaults.cardColors(containerColor = PostBlue),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Card(shape = RoundedCornerShape(30.dp), colors = CardDefaults.cardColors(containerColor = PostBlue), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(22.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
                             Text("سلام، خسته نباشی 👋", color = Color.White.copy(alpha = 0.88f), style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(7.dp))
@@ -1050,11 +1048,7 @@ private fun HomeScreen(
                     }
                     Spacer(Modifier.height(18.dp))
                     Surface(shape = RoundedCornerShape(16.dp), color = PostYellow) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("تمرکز امروز؛ تحویل دقیق و سریع", color = Color(0xFF172B55), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
                             Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = Color(0xFF172B55), modifier = Modifier.size(20.dp))
                         }
@@ -1085,12 +1079,7 @@ private fun HomeScreen(
         }
         item {
             if (nextDelivery == null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                ) {
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
                     Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(34.dp))
                         Spacer(Modifier.height(8.dp))
