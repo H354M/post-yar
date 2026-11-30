@@ -678,9 +678,10 @@ private fun ParcelScreen(
             if (target != null) {
                 runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 val current = deliveries.firstOrNull { it.id == target }
-                if (current != null) onSaveEdit(current.copy(photoUri = uri.toString()))
-                editingParcel = current?.copy(photoUri = uri.toString(), photoCapturedAt = System.currentTimeMillis())
-                if (current != null) onSaveEdit(current.copy(photoUri = uri.toString(), photoCapturedAt = System.currentTimeMillis()))
+                val capturedAt = System.currentTimeMillis()
+                val updated = current?.copy(photoUri = uri.toString(), photoCapturedAt = capturedAt)
+                if (updated != null) onSaveEdit(updated)
+                editingParcel = updated
             }
         }
     }
@@ -1093,7 +1094,7 @@ private fun DeliveryCard(
             }
             if (!delivery.photoUri.isNullOrBlank()) {
                 TextButton(onClick = {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(delivery.photoUri))) }
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(delivery.photoUri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
                         .onFailure { Toast.makeText(context, "باز کردن عکس ممکن نیست", Toast.LENGTH_SHORT).show() }
                 }) { Text("مشاهده عکس مستند 📷${delivery.photoCapturedAt?.let { " • " + java.text.SimpleDateFormat("HH:mm - yyyy/MM/dd", java.util.Locale("fa", "IR")).format(java.util.Date(it)) } ?: ""}") }
             }
