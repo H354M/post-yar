@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
@@ -21,6 +22,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -84,11 +86,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.Font
@@ -100,6 +105,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val PostBlue = Color(0xFF1746A2)
 private val PostNavy = Color(0xFF102A56)
@@ -991,8 +998,8 @@ private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onPickPhot
     var address by remember(parcel.id) { mutableStateOf(parcel.address) }
     var phone by remember(parcel.id) { mutableStateOf(parcel.phone) }
     var trackingCode by remember(parcel.id) { mutableStateOf(parcel.trackingCode) }
-    var photoUri by remember(parcel.id) { mutableStateOf(parcel.photoUri) }
-    var photoCapturedAt by remember(parcel.id) { mutableStateOf(parcel.photoCapturedAt) }
+    var photoUri by remember(parcel.id, parcel.photoUri) { mutableStateOf(parcel.photoUri) }
+    var photoCapturedAt by remember(parcel.id, parcel.photoCapturedAt) { mutableStateOf(parcel.photoCapturedAt) }
     var note by remember(parcel.id) { mutableStateOf(parcel.note) }
     val valid = recipient.isNotBlank() && address.isNotBlank() && trackingCode.isNotBlank() && isValidIranMobile(phone)
     AlertDialog(
@@ -1007,7 +1014,12 @@ private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onPickPhot
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("یادداشت پستچی (اختیاری)") }, placeholder = { Text("مثلاً زنگ واحد خراب است یا تماس قبل از مراجعه") }, minLines = 2)
                 OutlinedButton(onClick = onTakePhoto, modifier = Modifier.fillMaxWidth()) { Text("📸 ثبت عکس با دوربین") }
                 OutlinedButton(onClick = onPickPhoto, modifier = Modifier.fillMaxWidth()) { Text("انتخاب از گالری") }
-                if (!photoUri.isNullOrBlank()) Text("عکس ثبت شده${photoCapturedAt?.let { " در " + java.text.SimpleDateFormat("yyyy/MM/dd - HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date(it)) } ?: ""}", color = SuccessGreen, style = MaterialTheme.typography.bodySmall)
+                if (!photoUri.isNullOrBlank()) {
+                    Text("عکس مستند ثبت شده${photoCapturedAt?.let { " در " + java.text.SimpleDateFormat("yyyy/MM/dd - HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date(it)) } ?: ""}", color = SuccessGreen, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { photoUri = null; photoCapturedAt = null }, modifier = Modifier.fillMaxWidth()) {
+                        Text("حذف عکس مستند", color = Color(0xFFB33D48))
+                    }
+                }
                 Text("وضعیت مرسوله: " + parcel.status, color = MutedText, style = MaterialTheme.typography.bodySmall)
             }
         },
@@ -1016,6 +1028,30 @@ private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onPickPhot
         }) { Text("ذخیره تغییرات") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
+}
+
+@Composable
+private fun PhotoEvidencePreview(uri: String) {
+    val context = LocalContext.current
+    val bitmap by produceState<Bitmap?>(initialValue = null, uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(Uri.parse(uri))?.use { input ->
+                    BitmapFactory.decodeStream(input)
+                }
+            }.getOrNull()
+        }
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!.asImageBitmap(),
+            contentDescription = "پیش‌نمایش عکس مستند تحویل",
+            modifier = Modifier.fillMaxWidth().height(190.dp),
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        Text("پیش‌نمایش عکس در دسترس نیست؛ برای انتخاب عکس جدید ویرایش مرسوله را باز کنید.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable
@@ -1092,10 +1128,14 @@ private fun DeliveryCard(
                 }
             }
             if (!delivery.photoUri.isNullOrBlank()) {
-                TextButton(onClick = {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(delivery.photoUri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-                        .onFailure { Toast.makeText(context, "باز کردن عکس ممکن نیست", Toast.LENGTH_SHORT).show() }
-                }) { Text("مشاهده عکس مستند 📷${delivery.photoCapturedAt?.let { " • " + java.text.SimpleDateFormat("HH:mm - yyyy/MM/dd", java.util.Locale("fa", "IR")).format(java.util.Date(it)) } ?: ""}") }
+                Spacer(Modifier.height(8.dp))
+                Text("عکس مستند تحویل", color = PostNavy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                PhotoEvidencePreview(delivery.photoUri!!)
+                Text(
+                    delivery.photoCapturedAt?.let { "زمان ثبت: " + java.text.SimpleDateFormat("HH:mm - yyyy/MM/dd", java.util.Locale("fa", "IR")).format(java.util.Date(it)) } ?: "زمان ثبت نامشخص",
+                    color = MutedText,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
             if (delivery.note.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
