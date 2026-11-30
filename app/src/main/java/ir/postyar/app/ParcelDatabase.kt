@@ -74,6 +74,15 @@ interface ParcelDao {
     @Query("SELECT COUNT(*) FROM parcels")
     suspend fun count(): Int
 
+    @Query("SELECT * FROM parcels ORDER BY id ASC")
+    suspend fun getAllParcels(): List<Delivery>
+
+    @Query("SELECT * FROM shifts ORDER BY startedAt ASC")
+    suspend fun getAllShifts(): List<ShiftRecord>
+
+    @Query("SELECT * FROM parcel_status_history ORDER BY changedAt ASC")
+    suspend fun getAllStatusEvents(): List<ParcelStatusEvent>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertShift(shift: ShiftRecord)
 
