@@ -1,6 +1,8 @@
 package ir.postyar.app
 
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -1010,6 +1012,20 @@ private fun DeliveryCard(
                 Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = MutedText, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(delivery.address, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF42516A), maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis)
+            }
+            if (!compact && delivery.address.isNotBlank() &&
+                !delivery.address.contains("پس از اتصال به سامانه پستی") &&
+                !delivery.address.contains("دریافت نشده")) {
+                TextButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("آدرس مرسوله", delivery.address))
+                        Toast.makeText(context, "آدرس مرسوله کپی شد", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("کپی آدرس")
+                }
             }
             if (delivery.status == "عدم تحویل" && !delivery.failureReason.isNullOrBlank()) {
                 Spacer(Modifier.height(8.dp))
