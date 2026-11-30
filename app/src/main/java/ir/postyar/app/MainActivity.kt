@@ -672,6 +672,7 @@ private fun ParcelScreen(
     var selectedParcelIds by remember { mutableStateOf(listOf<Int>()) }
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var duplicateTrackingParcel by remember { mutableStateOf<Delivery?>(null) }
     var photoPickerTargetId by remember { mutableStateOf<Int?>(null) }
     var cameraTargetId by remember { mutableStateOf<Int?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
@@ -937,8 +938,16 @@ private fun ParcelScreen(
         AddParcelDialog(
             onDismiss = { showAddDialog = false },
             onSave = { item ->
-                onAdd(item)
-                showAddDialog = false
+                val normalizedCode = item.trackingCode.trim().lowercase(java.util.Locale.ROOT)
+                val duplicate = deliveries.firstOrNull {
+                    it.trackingCode.trim().lowercase(java.util.Locale.ROOT) == normalizedCode
+                }
+                if (duplicate != null) {
+                    duplicateTrackingParcel = duplicate
+                } else {
+                    onAdd(item)
+                    showAddDialog = false
+                }
             }
         )
     }
@@ -947,6 +956,25 @@ private fun ParcelScreen(
             onSaveEdit(edited)
             editingParcel = null
         })
+    }
+    duplicateTrackingParcel?.let { duplicate ->
+        AlertDialog(
+            onDismissRequest = { duplicateTrackingParcel = null },
+            title = { Text("کد رهگیری تکراری") },
+            text = {
+                Text("این کد رهگیری قبلاً برای مرسوله «" + duplicate.recipient + "» ثبت شده است. برای جلوگیری از ثبت مرسوله تکراری، ابتدا همان مرسوله را بررسی کنید.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    duplicateTrackingParcel = null
+                    showAddDialog = false
+                    editingParcel = duplicate
+                }) { Text("مشاهده مرسوله قبلی") }
+            },
+            dismissButton = {
+                TextButton(onClick = { duplicateTrackingParcel = null }) { Text("متوجه شدم") }
+            }
+        )
     }
     deletingParcel?.let { parcel ->
         AlertDialog(
