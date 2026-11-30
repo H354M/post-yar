@@ -6,6 +6,10 @@ import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import android.graphics.Bitmap
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import com.google.zxing.integration.android.IntentIntegrator
@@ -646,7 +650,7 @@ private fun ParcelScreen(
     var selectedParcelIds by remember { mutableStateOf(listOf<Int>()) }
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
-    var photoPickerTargetId by remember { mutableStateOf<Int?>(null) }
+    var photoPickerTargetId by remember { mutableStateOf<Int?>(null) }\n    var cameraTargetId by remember { mutableStateOf<Int?>(null) }\n    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->\n        val target = cameraTargetId\n        if (bitmap != null && target != null) {\n            runCatching {\n                val folder = File(context.filesDir, "parcel_photos").apply { mkdirs() }\n                val file = File(folder, "parcel_${target}_${System.currentTimeMillis()}.jpg")\n                FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }\n                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)\n                val capturedAt = System.currentTimeMillis()\n                val current = deliveries.firstOrNull { it.id == target }\n                if (current != null) {\n                    val updated = current.copy(photoUri = uri.toString(), photoCapturedAt = capturedAt)\n                    onSaveEdit(updated)\n                    editingParcel = updated\n                }\n                Toast.makeText(context, "عکس ثبت شد", Toast.LENGTH_SHORT).show()\n            }.onFailure { Toast.makeText(context, "ذخیره عکس انجام نشد", Toast.LENGTH_LONG).show() }\n        } else if (target != null) Toast.makeText(context, "عکسی ثبت نشد", Toast.LENGTH_SHORT).show()\n    }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val target = photoPickerTargetId
@@ -654,7 +658,7 @@ private fun ParcelScreen(
                 runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 val current = deliveries.firstOrNull { it.id == target }
                 if (current != null) onSaveEdit(current.copy(photoUri = uri.toString()))
-                editingParcel = current?.copy(photoUri = uri.toString())
+                editingParcel = current?.copy(photoUri = uri.toString(), photoCapturedAt = System.currentTimeMillis())\n                if (current != null) onSaveEdit(current.copy(photoUri = uri.toString(), photoCapturedAt = System.currentTimeMillis()))
             }
         }
     }
@@ -894,7 +898,7 @@ private fun ParcelScreen(
         )
     }
     editingParcel?.let { parcel ->
-        EditParcelDialog(parcel = parcel, onDismiss = { editingParcel = null }, onPickPhoto = { photoPickerTargetId = parcel.id; photoPicker.launch(arrayOf("image/*")) }, onSave = { edited ->
+        EditParcelDialog(parcel = parcel, onDismiss = { editingParcel = null }, onPickPhoto = { photoPickerTargetId = parcel.id; photoPicker.launch(arrayOf("image/*")) }, onTakePhoto = { cameraTargetId = parcel.id; cameraLauncher.launch(null) }, onSave = { edited ->
             onSaveEdit(edited)
             editingParcel = null
         })
@@ -960,12 +964,12 @@ private fun AddParcelDialog(onDismiss: () -> Unit, onSave: (Delivery) -> Unit) {
 }
 
 @Composable
-private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onPickPhoto: () -> Unit, onSave: (Delivery) -> Unit) {
+private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onPickPhoto: () -> Unit, onTakePhoto: () -> Unit, onSave: (Delivery) -> Unit) {
     var recipient by remember(parcel.id) { mutableStateOf(parcel.recipient) }
     var address by remember(parcel.id) { mutableStateOf(parcel.address) }
     var phone by remember(parcel.id) { mutableStateOf(parcel.phone) }
     var trackingCode by remember(parcel.id) { mutableStateOf(parcel.trackingCode) }
-    var photoUri by remember(parcel.id) { mutableStateOf(parcel.photoUri) }
+    var photoUri by remember(parcel.id) { mutableStateOf(parcel.photoUri) }\n    var photoCapturedAt by remember(parcel.id) { mutableStateOf(parcel.photoCapturedAt) }
     var note by remember(parcel.id) { mutableStateOf(parcel.note) }
     val valid = recipient.isNotBlank() && address.isNotBlank() && trackingCode.isNotBlank() && isValidIranMobile(phone)
     AlertDialog(
@@ -978,13 +982,13 @@ private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onPickPhot
                 OutlinedTextField(value = trackingCode, onValueChange = {}, label = { Text("کد رهگیری (غیرقابل ویرایش)") }, singleLine = true, readOnly = true)
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("آدرس کامل") }, minLines = 2)
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("یادداشت پستچی (اختیاری)") }, placeholder = { Text("مثلاً زنگ واحد خراب است یا تماس قبل از مراجعه") }, minLines = 2)
-                OutlinedButton(onClick = onPickPhoto, modifier = Modifier.fillMaxWidth()) { Text(if (photoUri.isNullOrBlank()) "افزودن عکس مستند" else "تغییر عکس مستند") }
-                if (!photoUri.isNullOrBlank()) Text("عکس برای این مرسوله انتخاب شده است.", color = SuccessGreen, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onTakePhoto, modifier = Modifier.fillMaxWidth()) { Text("📸 ثبت عکس با دوربین") }\n                OutlinedButton(onClick = onPickPhoto, modifier = Modifier.fillMaxWidth()) { Text("انتخاب از گالری") }
+                if (!photoUri.isNullOrBlank()) Text("عکس ثبت شده${photoCapturedAt?.let { " در " + java.text.SimpleDateFormat("yyyy/MM/dd - HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date(it)) } ?: ""}", color = SuccessGreen, style = MaterialTheme.typography.bodySmall)
                 Text("وضعیت مرسوله: " + parcel.status, color = MutedText, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { TextButton(enabled = valid, onClick = {
-            onSave(parcel.copy(recipient = recipient.trim(), address = address.trim(), phone = phone.trim(), trackingCode = trackingCode.trim(), note = note.trim(), photoUri = photoUri))
+            onSave(parcel.copy(recipient = recipient.trim(), address = address.trim(), phone = phone.trim(), trackingCode = trackingCode.trim(), note = note.trim(), photoUri = photoUri, photoCapturedAt = photoCapturedAt))
         }) { Text("ذخیره تغییرات") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
@@ -1067,7 +1071,7 @@ private fun DeliveryCard(
                 TextButton(onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(delivery.photoUri))) }
                         .onFailure { Toast.makeText(context, "باز کردن عکس ممکن نیست", Toast.LENGTH_SHORT).show() }
-                }) { Text("مشاهده عکس مستند 📷") }
+                }) { Text("مشاهده عکس مستند 📷${delivery.photoCapturedAt?.let { " • " + java.text.SimpleDateFormat("HH:mm - yyyy/MM/dd", java.util.Locale("fa", "IR")).format(java.util.Date(it)) } ?: ""}") }
             }
             if (delivery.note.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
