@@ -569,8 +569,7 @@ private fun HomeScreen(
                 Column(Modifier.padding(22.dp)) {
                     Text("سلام، خسته نباشی 👋", color = Color(0xFFD5E2FF), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(8.dp))
-                    Text("امروز چند مرسوله
-در مسیر توست؟", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("امروز چند مرسوله\nدر مسیر توست؟", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(18.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("$total", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold)
@@ -1153,8 +1152,7 @@ private fun DeliveryCard(
                                 if (delivery.phone.isNotBlank()) "شماره تماس: ${delivery.phone}" else null,
                                 if (delivery.address.isNotBlank()) "آدرس: ${delivery.address}" else null,
                                 "وضعیت: ${delivery.status}"
-                            ).filterNotNull().joinToString("\
-")
+                            ).filterNotNull().joinToString("\n")
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, "اطلاعات مرسوله ${delivery.trackingCode}")
