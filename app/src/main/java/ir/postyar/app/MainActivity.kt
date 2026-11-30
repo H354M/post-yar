@@ -902,7 +902,7 @@ private fun normalizePhoneInput(value: String): String = value.map { ch ->
         in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
         else -> ch
     }
-}.filter { it.isDigit() }.take(11)
+}.filter { it.isDigit() }.take(11).joinToString("")
 
 private fun isValidIranMobile(phone: String): Boolean =
     phone.isBlank() || (phone.length == 11 && phone.startsWith("09"))
