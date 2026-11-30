@@ -380,7 +380,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                             item.deliveredAt?.let { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) }.orEmpty(),
                             item.note, item.shiftId.orEmpty())
                     }
-                    val csvText = (listOf(headers) + rows).joinToString("\\r\\n") { row -> row.joinToString(",") { csvCell(it) } }
+                    val csvText = (listOf(headers) + rows).joinToString("\r\n") { row -> row.joinToString(",") { csvCell(it) } }
                     withContext(Dispatchers.IO) {
                         context.contentResolver.openOutputStream(uri)?.use { output ->
                             output.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
@@ -1718,7 +1718,7 @@ private fun PerformanceScreen(
                     Text("دریافت فهرست مرسوله‌ها (Excel / CSV)")
                 }
                 Text(
-                    "شامل مرسولات، مأموریت‌ها و سوابق تغییر وضعیت است. فایل‌های عکس به‌صورت جداگانه منتقل نمی‌شوند.",
+                    "این فایل شامل فهرست مرسوله‌ها و جزئیات ثبت‌شده آن‌هاست و در Excel قابل باز شدن است.",
                     color = MutedText,
                     style = MaterialTheme.typography.bodySmall
                 )
