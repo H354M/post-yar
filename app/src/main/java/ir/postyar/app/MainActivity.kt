@@ -1429,13 +1429,14 @@ private fun ParcelScreen(
         val selectedStops = selectedParcelIds.mapNotNull { id ->
             deliveries.find { it.id == id && it.status == "در انتظار تحویل" }
         }
-        val chosenStops = if (optimizedStops.map { it.id }.toSet() == selectedStops.map { it.id }.toSet()) optimizedStops else selectedStops
+        val chosenStops = if (optimizedStops.isNotEmpty()) optimizedStops else selectedStops
         AlertDialog(
             onDismissRequest = { showMultiRouteOptions = false },
             title = { Text("روش مسیریابی چندمرسوله‌ای", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(routeOptimizationMessage ?: "ترتیب توقف‌ها دستی است و هنوز بهینه‌سازی نشده است.")
+                    if (optimizedStops.isNotEmpty()) Text(routeOptimizationMessage?.substringAfter("مسافت مستقیم تخمینی: ")?.takeIf { it.isNotBlank() }?.let { "مسافت مستقیم تخمینی: $it" } ?: "برآورد مسافت انجام شد", color = PostBlue, fontWeight = FontWeight.SemiBold)
                     if (optimizedStops.isNotEmpty()) Text("این ترتیب با فاصله مستقیم از موقعیت فعلی محاسبه شده؛ زمان رانندگی، ترافیک و یک‌طرفه بودن خیابان‌ها در این نسخه لحاظ نمی‌شود.", color = WarningOrange, style = MaterialTheme.typography.bodySmall)
                     Text("در هر بار حداکثر ۱۰ مقصد اول به نقشه ارسال می‌شود؛ بقیه مقصدها در فهرست مرتب‌شده باقی می‌مانند.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     Text("مسیر انتخاب‌شده: ${chosenStops.size} توقف", color = PostBlue, fontWeight = FontWeight.SemiBold)
