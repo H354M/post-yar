@@ -80,6 +80,8 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
         append(" مقصد مرتب شد.")
         if (failed > 0) append(" مختصات ").append(failed).append(" مرسوله پیدا نشد؛ این مرسوله‌ها در مسیر پیشنهادی قرار نگرفتند.")
         append(" مسیر با الگوریتم نزدیک‌ترین همسایه و بهبود جابه‌جایی توقف‌ها محاسبه شده است.")
+        append(" ")
+        append(distanceSummary)
     }
     return RouteOptimizationResult(ordered.map { it.delivery }, updated, note, distanceSummary)
 }
