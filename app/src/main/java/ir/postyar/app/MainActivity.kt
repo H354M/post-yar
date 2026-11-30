@@ -1382,8 +1382,7 @@ private fun PerformanceScreen(
                             "میانگین زمان مأموریت: $durationLabel",
                             "",
                             "این گزارش از اطلاعات ذخیره‌شده روی دستگاه تهیه شده است."
-                        ).joinToString("
-")
+                        ).joinToString("\n")
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_SUBJECT, "پست‌یار - $periodLabel")
