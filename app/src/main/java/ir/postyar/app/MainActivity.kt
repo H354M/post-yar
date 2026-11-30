@@ -110,12 +110,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val PostBlue = Color(0xFF1746A2)
-private val PostNavy = Color(0xFF102A56)
-private val PageBackground = Color(0xFFF4F6FA)
-private val MutedText = Color(0xFF68758A)
-private val SuccessGreen = Color(0xFF16845B)
-private val WarningOrange = Color(0xFFB96A16)
+private val PostBlue = Color(0xFF245BFF)
+private val PostNavy = Color(0xFF173B57)
+private val ElectricBlue = Color(0xFF245BFF)
+private val BrightTurquoise = Color(0xFF00B8D9)
+private val VividGreen = Color(0xFF00C853)
+private val Amber = Color(0xFFFFB300)
+private val CoralRed = Color(0xFFFF3158)
+private val ModernPurple = Color(0xFF8B5CF6)
+private val PageBackground = Color(0xFFF6F8FC)
+private val MutedText = Color(0xFF64748B)
+private val SuccessGreen = VividGreen
+private val WarningOrange = Amber
 
 private data class BackupSnapshot(
     val parcels: List<Delivery>,
@@ -211,9 +217,12 @@ class MainActivity : ComponentActivity() {
             val colors = lightColorScheme(
                 primary = PostBlue,
                 onPrimary = Color.White,
-                primaryContainer = Color(0xFFE4ECFF),
+                primaryContainer = Color(0xFFE8EEFF),
                 onPrimaryContainer = PostNavy,
-                secondary = Color(0xFF426B9D),
+                secondary = BrightTurquoise,
+                onSecondary = Color.White,
+                tertiary = ModernPurple,
+                error = CoralRed,
                 background = PageBackground,
                 surface = Color.White,
                 onSurface = Color(0xFF17243A),
@@ -745,7 +754,6 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 delivered = delivered,
                 failed = failed,
                 nextDelivery = deliveries.firstOrNull { it.status == "در انتظار تحویل" },
-                onOpenParcels = { selectedTab = 1 },
                 onNavigate = { it?.let { item -> openMap(item) } },
                 onSms = { it?.let { item -> sendSms(item) } }
             )
@@ -1003,7 +1011,6 @@ private fun HomeScreen(
     delivered: Int,
     failed: Int,
     nextDelivery: Delivery?,
-    onOpenParcels: () -> Unit,
     onNavigate: (Delivery?) -> Unit,
     onSms: (Delivery?) -> Unit
 ) {
@@ -1039,10 +1046,7 @@ private fun HomeScreen(
             }
         }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("تحویل بعدی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("مشاهده همه", color = PostBlue, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(4.dp).clickable(onClick = onOpenParcels))
-            }
+            Text("تحویل بعدی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         item {
             if (nextDelivery == null) {
@@ -1051,17 +1055,6 @@ private fun HomeScreen(
                 }
             } else {
                 DeliveryCard(nextDelivery, onNavigate = { onNavigate(nextDelivery) }, onSms = { onSms(nextDelivery) }, onDelivered = { _ -> }, onNotDelivered = {}, compact = true)
-            }
-        }
-        item {
-            Button(
-                onClick = onOpenParcels,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Icon(Icons.Outlined.Inventory2, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("رفتن به فهرست مرسولات")
             }
         }
     }
@@ -1074,6 +1067,41 @@ private fun StatCard(title: String, value: String, bg: Color, fg: Color, modifie
             Text(value, fontSize = 33.sp, fontWeight = FontWeight.Bold, color = fg)
             Spacer(Modifier.height(4.dp))
             Text(title, fontSize = 11.sp, color = fg, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun ParcelFilterTile(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier.height(76.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) tint.copy(alpha = 0.14f) else Color.White,
+        tonalElevation = if (selected) 2.dp else 0.dp,
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) tint else Color(0xFFE7ECF3)
+        )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+                Text(count.toString(), color = tint, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(label, color = if (selected) tint else PostNavy, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -1204,25 +1232,54 @@ private fun ParcelScreen(
             singleLine = true,
             shape = RoundedCornerShape(16.dp)
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 10.dp)
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            filters.forEach { filter ->
-                FilterChip(
-                    selected = selectedFilter == filter,
-                    onClick = { onFilterChange(filter) },
-                    label = {
-                        Text(
-                            when (filter) {
-                                "آدرس ناقص" -> "$filter ($incompleteAddressCount)"
-                                "شماره ناقص" -> "$filter ($missingPhoneCount)"
-                                else -> filter
-                            },
-                            fontSize = 16.sp
+            val filterRows = listOf(filters.take(4), filters.drop(4))
+            filterRows.forEach { rowFilters ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowFilters.forEach { filter ->
+                        val filterCount = when (filter) {
+                            "همه" -> deliveries.size
+                            "در انتظار" -> deliveries.count { it.status == "در انتظار تحویل" }
+                            "آدرس ناقص" -> incompleteAddressCount
+                            "شماره ناقص" -> missingPhoneCount
+                            "تحویل شد" -> deliveries.count { it.status == "تحویل شد" }
+                            "عدم تحویل" -> deliveries.count { it.status == "عدم تحویل" }
+                            "مأموریت جاری" -> deliveries.count { activeShiftId != null && it.shiftId == activeShiftId }
+                            else -> 0
+                        }
+                        val filterIcon = when (filter) {
+                            "همه" -> Icons.Outlined.Inventory2
+                            "در انتظار" -> Icons.Outlined.Assignment
+                            "آدرس ناقص" -> Icons.Outlined.LocationOn
+                            "شماره ناقص" -> Icons.Outlined.Call
+                            "تحویل شد" -> Icons.Outlined.CheckCircle
+                            "عدم تحویل" -> Icons.Outlined.Cancel
+                            else -> Icons.Outlined.Home
+                        }
+                        val filterTint = when (filter) {
+                            "همه" -> ElectricBlue
+                            "در انتظار" -> Amber
+                            "آدرس ناقص" -> CoralRed
+                            "شماره ناقص" -> ModernPurple
+                            "تحویل شد" -> VividGreen
+                            "عدم تحویل" -> CoralRed
+                            else -> BrightTurquoise
+                        }
+                        ParcelFilterTile(
+                            label = filter,
+                            count = filterCount,
+                            selected = selectedFilter == filter,
+                            icon = filterIcon,
+                            tint = filterTint,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onFilterChange(filter) }
                         )
                     }
-                )
+                    repeat(4 - rowFilters.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
         Text("مرتب‌سازی بر اساس", color = MutedText, style = MaterialTheme.typography.bodySmall)
