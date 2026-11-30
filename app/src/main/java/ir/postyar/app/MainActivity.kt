@@ -655,18 +655,20 @@ private fun ParcelScreen(
         }.map { it.id }.toSet()
         selectedParcelIds = selectedParcelIds.filter { it in validPendingIds }
     }
-    val filters = listOf("همه", "در انتظار", "آدرس ناقص", "تحویل شد", "عدم تحویل", "مأموریت جاری")
+    val filters = listOf("همه", "در انتظار", "آدرس ناقص", "شماره ناقص", "تحویل شد", "عدم تحویل", "مأموریت جاری")
     val incompleteAddressCount = deliveries.count { delivery ->
         delivery.address.isBlank() ||
             delivery.address.contains("پس از اتصال به سامانه پستی") ||
             delivery.address.contains("دریافت نشده")
     }
+    val missingPhoneCount = deliveries.count { it.phone.isBlank() }
     val filtered = deliveries.filter { delivery ->
         val matchesFilter = when (selectedFilter) {
             "در انتظار" -> delivery.status == "در انتظار تحویل"
             "آدرس ناقص" -> delivery.address.isBlank() ||
                 delivery.address.contains("پس از اتصال به سامانه پستی") ||
                 delivery.address.contains("دریافت نشده")
+            "شماره ناقص" -> delivery.phone.isBlank()
             "تحویل شد" -> delivery.status == "تحویل شد"
             "عدم تحویل" -> delivery.status == "عدم تحویل"
             "مأموریت جاری" -> activeShiftId != null && delivery.shiftId == activeShiftId
@@ -718,7 +720,11 @@ private fun ParcelScreen(
                     onClick = { onFilterChange(filter) },
                     label = {
                         Text(
-                            if (filter == "آدرس ناقص") "$filter ($incompleteAddressCount)" else filter,
+                            when (filter) {
+                                "آدرس ناقص" -> "$filter ($incompleteAddressCount)"
+                                "شماره ناقص" -> "$filter ($missingPhoneCount)"
+                                else -> filter
+                            },
                             fontSize = 16.sp
                         )
                     }
