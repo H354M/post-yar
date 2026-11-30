@@ -216,6 +216,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
     var shiftStartedAt by remember { mutableStateOf(shiftPrefs.getLong("started_at", 0L).takeIf { it > 0L }) }
     var activeShiftId by remember { mutableStateOf(shiftPrefs.getString("shift_id", null)) }
     val shiftHistory by parcelDao.observeShiftHistory().collectAsState(initial = emptyList())
+    val statusHistory by parcelDao.observeStatusHistory().collectAsState(initial = emptyList())
 
     if (!isLoggedIn) {
         LoginScreen(onLogin = { code ->
@@ -310,12 +311,23 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
 
     fun updateStatus(delivery: Delivery, status: String, failureReason: String? = null, deliveredTo: String? = null) {
         scope.launch {
+            val changedAt = System.currentTimeMillis()
+            val receiver = if (status == "تحویل شد") deliveredTo?.trim()?.takeIf { it.isNotBlank() } else null
             parcelDao.update(delivery.copy(
                 status = status,
                 failureReason = if (status == "عدم تحویل") failureReason else null,
-                deliveredAt = if (status == "تحویل شد") System.currentTimeMillis() else null,
-                deliveredTo = if (status == "تحویل شد") deliveredTo?.trim()?.takeIf { it.isNotBlank() } else null
+                deliveredAt = if (status == "تحویل شد") changedAt else null,
+                deliveredTo = receiver
             ))
+            parcelDao.insertStatusEvent(
+                ParcelStatusEvent(
+                    parcelId = delivery.id,
+                    status = status,
+                    reason = if (status == "عدم تحویل") failureReason else null,
+                    deliveredTo = receiver,
+                    changedAt = changedAt
+                )
+            )
         }
     }
 
@@ -405,6 +417,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
             1 -> ParcelScreen(
                 modifier = Modifier.padding(padding),
                 deliveries = deliveries,
+                statusHistory = statusHistory,
                 selectedFilter = selectedFilter,
                 onFilterChange = { selectedFilter = it },
                 searchQuery = searchQuery,
@@ -638,6 +651,7 @@ private fun StatCard(title: String, value: String, bg: Color, fg: Color, modifie
 private fun ParcelScreen(
     modifier: Modifier,
     deliveries: List<Delivery>,
+    statusHistory: List<ParcelStatusEvent>,
     selectedFilter: String,
     onFilterChange: (String) -> Unit,
     searchQuery: String,
@@ -861,6 +875,7 @@ private fun ParcelScreen(
                 items(sortedDeliveries, key = { it.id }) { delivery ->
                     DeliveryCard(
                         delivery = delivery,
+                        statusHistory = statusHistory.filter { it.parcelId == delivery.id },
                         onNavigate = { onNavigate(delivery) },
                         onSms = { onSms(delivery) },
                         onDelivered = { receiver -> onDelivered(delivery, receiver) },
@@ -1058,6 +1073,7 @@ private fun PhotoEvidencePreview(uri: String) {
 @Composable
 private fun DeliveryCard(
     delivery: Delivery,
+    statusHistory: List<ParcelStatusEvent> = emptyList(),
     onNavigate: () -> Unit,
     onSms: () -> Unit,
     onDelivered: (String) -> Unit,
@@ -1079,6 +1095,7 @@ private fun DeliveryCard(
     var pendingStatus by remember(delivery.id) { mutableStateOf<String?>(null) }
     var receiverName by remember(delivery.id) { mutableStateOf(delivery.recipient) }
     var showFailureReasonDialog by remember(delivery.id) { mutableStateOf(false) }
+    var showStatusHistory by remember(delivery.id) { mutableStateOf(false) }
     val navigateInteraction = remember(delivery.id) { MutableInteractionSource() }
     val smsInteraction = remember(delivery.id) { MutableInteractionSource() }
     val deliveredInteraction = remember(delivery.id) { MutableInteractionSource() }
@@ -1167,6 +1184,14 @@ private fun DeliveryCard(
                 Text("علت عدم تحویل: ${delivery.failureReason}", color = Color(0xFFB33D48), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
             }
             if (!compact) {
+                OutlinedButton(
+                    onClick = { showStatusHistory = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("مشاهده سوابق تغییر وضعیت")
+                }
+                Spacer(Modifier.height(8.dp))
                 Spacer(Modifier.height(14.dp))
                 OutlinedButton(
                     onClick = {
@@ -1306,6 +1331,35 @@ private fun DeliveryCard(
             dismissButton = {
                 TextButton(onClick = { showFailureReasonDialog = false }) { Text("انصراف") }
             }
+        )
+    }
+
+    if (showStatusHistory) {
+        val historyDateFormat = java.text.SimpleDateFormat("HH:mm - yyyy/MM/dd", java.util.Locale("fa", "IR"))
+        AlertDialog(
+            onDismissRequest = { showStatusHistory = false },
+            title = { Text("سوابق وضعیت مرسوله") },
+            text = {
+                if (statusHistory.isEmpty()) {
+                    Text("برای این مرسوله هنوز سابقه تغییری ثبت نشده است.")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        statusHistory.sortedByDescending { it.changedAt }.forEach { event ->
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(event.status, fontWeight = FontWeight.Bold, color = when (event.status) {
+                                    "تحویل شد" -> SuccessGreen
+                                    "عدم تحویل" -> Color(0xFFB33D48)
+                                    else -> WarningOrange
+                                })
+                                Text(historyDateFormat.format(java.util.Date(event.changedAt)), color = MutedText, style = MaterialTheme.typography.bodySmall)
+                                event.reason?.let { Text("علت: $it", style = MaterialTheme.typography.bodySmall) }
+                                event.deliveredTo?.let { Text("تحویل‌گیرنده: $it", style = MaterialTheme.typography.bodySmall) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showStatusHistory = false }) { Text("بستن") } }
         )
     }
 
