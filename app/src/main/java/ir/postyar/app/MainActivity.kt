@@ -1052,6 +1052,43 @@ private fun DeliveryCard(
                     Spacer(Modifier.width(6.dp))
                     Text("تماس با گیرنده")
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (delivery.phone.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("شماره تماس گیرنده", delivery.phone))
+                                Toast.makeText(context, "شماره تماس کپی شد", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("کپی شماره") }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val details = listOf(
+                                "اطلاعات مرسوله | پست‌یار",
+                                "گیرنده: ${delivery.recipient}",
+                                "کد رهگیری: ${delivery.trackingCode}",
+                                if (delivery.phone.isNotBlank()) "شماره تماس: ${delivery.phone}" else null,
+                                if (delivery.address.isNotBlank()) "آدرس: ${delivery.address}" else null,
+                                "وضعیت: ${delivery.status}"
+                            ).filterNotNull().joinToString("\\n")
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "اطلاعات مرسوله ${delivery.trackingCode}")
+                                putExtra(Intent.EXTRA_TEXT, details)
+                            }
+                            runCatching {
+                                context.startActivity(Intent.createChooser(shareIntent, "اشتراک‌گذاری اطلاعات مرسوله"))
+                            }.onFailure {
+                                Toast.makeText(context, "امکان اشتراک‌گذاری اطلاعات وجود ندارد", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("اشتراک‌گذاری") }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onNavigate, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp), interactionSource = navigateInteraction) {
                         AnimatedActionIcon(Icons.Outlined.LocationOn, "مسیریابی", navigateInteraction, modifier = Modifier.size(17.dp))
