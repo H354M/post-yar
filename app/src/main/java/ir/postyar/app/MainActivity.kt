@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import com.google.zxing.integration.android.IntentIntegrator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -644,6 +645,20 @@ private fun ParcelScreen(
     var selectedParcelIds by remember { mutableStateOf(listOf<Int>()) }
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var photoPickerTargetId by remember { mutableStateOf<Int?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { androidx.compose.ui.platform.LocalContext.current }
+            val target = photoPickerTargetId
+            if (target != null) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                val current = deliveries.firstOrNull { it.id == target }
+                if (current != null) onSaveEdit(current.copy(photoUri = uri.toString()))
+                editingParcel = current?.copy(photoUri = uri.toString())
+            }
+        }
+    }
     var showMultiRouteOptions by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf("جدیدترین") }
     LaunchedEffect(deliveries) {
@@ -880,7 +895,7 @@ private fun ParcelScreen(
         )
     }
     editingParcel?.let { parcel ->
-        EditParcelDialog(parcel = parcel, onDismiss = { editingParcel = null }, onSave = { edited ->
+        EditParcelDialog(parcel = parcel, onDismiss = { editingParcel = null }, onPickPhoto = { photoPickerTargetId = parcel.id; photoPicker.launch(arrayOf("image/*")) }, onSave = { edited ->
             onSaveEdit(edited)
             editingParcel = null
         })
@@ -946,11 +961,12 @@ private fun AddParcelDialog(onDismiss: () -> Unit, onSave: (Delivery) -> Unit) {
 }
 
 @Composable
-private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onSave: (Delivery) -> Unit) {
+private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onPickPhoto: () -> Unit, onSave: (Delivery) -> Unit) {
     var recipient by remember(parcel.id) { mutableStateOf(parcel.recipient) }
     var address by remember(parcel.id) { mutableStateOf(parcel.address) }
     var phone by remember(parcel.id) { mutableStateOf(parcel.phone) }
     var trackingCode by remember(parcel.id) { mutableStateOf(parcel.trackingCode) }
+    var photoUri by remember(parcel.id) { mutableStateOf(parcel.photoUri) }
     var note by remember(parcel.id) { mutableStateOf(parcel.note) }
     val valid = recipient.isNotBlank() && address.isNotBlank() && trackingCode.isNotBlank() && isValidIranMobile(phone)
     AlertDialog(
@@ -963,11 +979,13 @@ private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onSave: (D
                 OutlinedTextField(value = trackingCode, onValueChange = {}, label = { Text("کد رهگیری (غیرقابل ویرایش)") }, singleLine = true, readOnly = true)
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("آدرس کامل") }, minLines = 2)
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("یادداشت پستچی (اختیاری)") }, placeholder = { Text("مثلاً زنگ واحد خراب است یا تماس قبل از مراجعه") }, minLines = 2)
+                OutlinedButton(onClick = onPickPhoto, modifier = Modifier.fillMaxWidth()) { Text(if (photoUri.isNullOrBlank()) "افزودن عکس مستند" else "تغییر عکس مستند") }
+                if (!photoUri.isNullOrBlank()) Text("عکس برای این مرسوله انتخاب شده است.", color = SuccessGreen, style = MaterialTheme.typography.bodySmall)
                 Text("وضعیت مرسوله: " + parcel.status, color = MutedText, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { TextButton(enabled = valid, onClick = {
-            onSave(parcel.copy(recipient = recipient.trim(), address = address.trim(), phone = phone.trim(), trackingCode = trackingCode.trim(), note = note.trim()))
+            onSave(parcel.copy(recipient = recipient.trim(), address = address.trim(), phone = phone.trim(), trackingCode = trackingCode.trim(), note = note.trim(), photoUri = photoUri))
         }) { Text("ذخیره تغییرات") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
@@ -1045,6 +1063,12 @@ private fun DeliveryCard(
                 ) {
                     Text("کپی آدرس")
                 }
+            }
+            if (!delivery.photoUri.isNullOrBlank()) {
+                TextButton(onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(delivery.photoUri))) }
+                        .onFailure { Toast.makeText(context, "باز کردن عکس ممکن نیست", Toast.LENGTH_SHORT).show() }
+                }) { Text("مشاهده عکس مستند 📷") }
             }
             if (delivery.note.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
