@@ -951,6 +951,7 @@ private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onSave: (D
     var address by remember(parcel.id) { mutableStateOf(parcel.address) }
     var phone by remember(parcel.id) { mutableStateOf(parcel.phone) }
     var trackingCode by remember(parcel.id) { mutableStateOf(parcel.trackingCode) }
+    var note by remember(parcel.id) { mutableStateOf(parcel.note) }
     val valid = recipient.isNotBlank() && address.isNotBlank() && trackingCode.isNotBlank() && isValidIranMobile(phone)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -961,11 +962,12 @@ private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onSave: (D
                 OutlinedTextField(value = phone, onValueChange = { phone = normalizePhoneInput(it) }, label = { Text("شماره تماس") }, singleLine = true, supportingText = { Text(if (phone.isBlank()) "اختیاری" else if (isValidIranMobile(phone)) "شماره موبایل معتبر" else "شماره موبایل باید ۱۱ رقم و با 09 شروع شود") }, isError = phone.isNotBlank() && !isValidIranMobile(phone))
                 OutlinedTextField(value = trackingCode, onValueChange = {}, label = { Text("کد رهگیری (غیرقابل ویرایش)") }, singleLine = true, readOnly = true)
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("آدرس کامل") }, minLines = 2)
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("یادداشت پستچی (اختیاری)") }, placeholder = { Text("مثلاً زنگ واحد خراب است یا تماس قبل از مراجعه") }, minLines = 2)
                 Text("وضعیت مرسوله: " + parcel.status, color = MutedText, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { TextButton(enabled = valid, onClick = {
-            onSave(parcel.copy(recipient = recipient.trim(), address = address.trim(), phone = phone.trim(), trackingCode = trackingCode.trim()))
+            onSave(parcel.copy(recipient = recipient.trim(), address = address.trim(), phone = phone.trim(), trackingCode = trackingCode.trim(), note = note.trim()))
         }) { Text("ذخیره تغییرات") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
@@ -1042,6 +1044,15 @@ private fun DeliveryCard(
                     modifier = Modifier.align(Alignment.End)
                 ) {
                     Text("کپی آدرس")
+                }
+            }
+            if (delivery.note.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Surface(color = Color(0xFFFFF5DF), shape = RoundedCornerShape(10.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        Text("یادداشت پستچی", color = Color(0xFF8A570F), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                        Text(delivery.note, color = Color(0xFF72501C), style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
             if (delivery.status == "عدم تحویل" && !delivery.failureReason.isNullOrBlank()) {
