@@ -110,16 +110,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val PostBlue = Color(0xFF245BFF)
-private val PostNavy = Color(0xFF173B57)
-private val ElectricBlue = Color(0xFF245BFF)
-private val BrightTurquoise = Color(0xFF00B8D9)
-private val VividGreen = Color(0xFF00C853)
-private val Amber = Color(0xFFFFB300)
-private val CoralRed = Color(0xFFFF3158)
-private val ModernPurple = Color(0xFF8B5CF6)
-private val PageBackground = Color(0xFFF6F8FC)
-private val MutedText = Color(0xFF64748B)
+private val PostBlue = Color(0xFF0336FF)
+private val PostNavy = Color(0xFF102B66)
+private val PostYellow = Color(0xFFFFDE03)
+private val ElectricBlue = Color(0xFF0336FF)
+private val BrightTurquoise = Color(0xFF00A9C7)
+private val VividGreen = Color(0xFF16A36A)
+private val Amber = Color(0xFFFFB900)
+private val CoralRed = Color(0xFFE34D59)
+private val ModernPurple = Color(0xFF7657D6)
+private val PageBackground = Color(0xFFF4F7FF)
+private val MutedText = Color(0xFF66738D)
 private val SuccessGreen = VividGreen
 private val WarningOrange = Amber
 
@@ -1001,13 +1002,7 @@ private fun LoginScreen(onLogin: (String) -> Unit) {
                 "حالت آزمایشی: ورود فعلاً روی همین دستگاه ثبت می‌شود و رمز عبور با سرور بررسی نمی‌شود. برای استفاده سازمانی باید سرویس احراز هویت اداره پست متصل شود.",
                 modifier = Modifier.padding(14.dp),
                 color = Color(0xFF8A5418),
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-    }
-}
-
-@Composable
+                style = MaterialTheme.typography.@Composable
 private fun HomeScreen(
     modifier: Modifier,
     total: Int,
@@ -1020,42 +1015,88 @@ private fun HomeScreen(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
             Card(
-                shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = PostNavy),
+                shape = RoundedCornerShape(30.dp),
+                colors = CardDefaults.cardColors(containerColor = PostBlue),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(22.dp)) {
-                    Text("سلام، خسته نباشی 👋", color = Color(0xFFD5E2FF), style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(8.dp))
-                    Text("امروز چند مرسوله\nدر مسیر توست؟", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(18.dp))
+                Column(Modifier.fillMaxWidth().padding(22.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("سلام، خسته نباشی 👋", color = Color.White.copy(alpha = 0.88f), style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(7.dp))
+                            Text("آماده‌ی یک روز پرباری؟", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        }
+                        Surface(shape = RoundedCornerShape(18.dp), color = Color.White.copy(alpha = 0.16f)) {
+                            Icon(Icons.Outlined.Inventory2, contentDescription = null, tint = Color.White, modifier = Modifier.padding(13.dp).size(28.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(22.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("$total", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold)
-                        Spacer(Modifier.width(8.dp))
-                        Text("مرسوله در فهرست امروز", color = Color(0xFFD5E2FF), style = MaterialTheme.typography.bodyMedium)
+                        Text("$total", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("مرسوله در فهرست امروز", color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("برای شروع، مسیرت رو بررسی کن", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Surface(shape = RoundedCornerShape(16.dp), color = PostYellow) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("تمرکز امروز؛ تحویل دقیق و سریع", color = Color(0xFF172B55), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                            Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = Color(0xFF172B55), modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCard("در انتظار", pending.toString(), Color(0xFFFFF1DB), WarningOrange, Modifier.weight(1f))
-                StatCard("تحویل‌شده", delivered.toString(), Color(0xFFE1F5EC), SuccessGreen, Modifier.weight(1f))
-                StatCard("ناموفق", failed.toString(), Color(0xFFFFE8E8), Color(0xFFB33D48), Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text("وضعیت مرسولات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = PostNavy)
+                Text("امروز", color = MutedText, style = MaterialTheme.typography.bodySmall)
             }
         }
         item {
-            Text("تحویل بعدی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+                StatCard("در انتظار", pending.toString(), Color(0xFFFFF7D6), Color(0xFF8B6900), Modifier.weight(1f))
+                StatCard("تحویل‌شده", delivered.toString(), Color(0xFFE5F6EF), Color(0xFF16845A), Modifier.weight(1f))
+                StatCard("ناموفق", failed.toString(), Color(0xFFFFE9EC), Color(0xFFB83F50), Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text("تحویل بعدی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = PostNavy)
+                Surface(shape = RoundedCornerShape(50), color = Color(0xFFE8EEFF)) {
+                    Text("پیشنهاد پست‌یار", color = PostBlue, modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            }
         }
         item {
             if (nextDelivery == null) {
-                Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Text("همه مرسولات تعیین‌تکلیف شده‌اند. عالیه!", modifier = Modifier.padding(20.dp), color = SuccessGreen)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(34.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text("همه مرسولات تعیین‌تکلیف شده‌اند", color = PostNavy, fontWeight = FontWeight.Bold)
+                        Text("خسته نباشی! مأموریتت عالی پیش رفت.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             } else {
                 DeliveryCard(nextDelivery, onNavigate = { onNavigate(nextDelivery) }, onSms = { onSms(nextDelivery) }, onDelivered = { _ -> }, onNotDelivered = {}, compact = true)
