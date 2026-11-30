@@ -106,7 +106,7 @@ abstract class ParcelDatabase : RoomDatabase() {
 
         private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
             override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
-                database.execSQL("ALTER TABLE parcels ADD COLUMN note TEXT NOT NULL DEFAULT '\"'")
+                database.execSQL("ALTER TABLE parcels ADD COLUMN note TEXT NOT NULL DEFAULT ''")
             }
         }
 
