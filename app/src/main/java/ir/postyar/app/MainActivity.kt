@@ -121,6 +121,46 @@ private data class BackupSnapshot(
     val events: List<ParcelStatusEvent>
 )
 
+private data class CsvImportPreview(
+    val parcels: List<Delivery>,
+    val skipped: Int,
+    val issues: List<String>
+)
+
+private fun parseCsvRows(content: String): List<List<String>> {
+    val text = content.removePrefix("\uFEFF")
+    val firstLine = text.substringBefore('\n')
+    val delimiter = if (firstLine.count { it == ';' } > firstLine.count { it == ',' }) ';' else ','
+    val rows = mutableListOf<List<String>>()
+    var row = mutableListOf<String>()
+    val cell = StringBuilder()
+    var quoted = false
+    var index = 0
+    while (index < text.length) {
+        val char = text[index]
+        when {
+            char == '"' && quoted && index + 1 < text.length && text[index + 1] == '"' -> {
+                cell.append('"'); index++
+            }
+            char == '"' -> quoted = !quoted
+            char == delimiter && !quoted -> {
+                row.add(cell.toString()); cell.setLength(0)
+            }
+            (char == '\\n' || char == '\\r') && !quoted -> {
+                row.add(cell.toString()); cell.setLength(0)
+                if (row.any { it.isNotBlank() }) rows.add(row)
+                row = mutableListOf()
+                if (char == '\\r' && index + 1 < text.length && text[index + 1] == '\\n') index++
+            }
+            else -> cell.append(char)
+        }
+        index++
+    }
+    row.add(cell.toString())
+    if (row.any { it.isNotBlank() }) rows.add(row)
+    return rows
+}
+
 private val PostYarFontFamily = FontFamily(
     Font(R.font.vazirmatn_regular, FontWeight.Normal),
     Font(R.font.vazirmatn_bold, FontWeight.Bold)
@@ -225,6 +265,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
     val statusHistory by parcelDao.observeStatusHistory().collectAsState(initial = emptyList())
 
     var pendingRestore by remember { mutableStateOf<BackupSnapshot?>(null) }
+    var pendingCsvImport by remember { mutableStateOf<CsvImportPreview?>(null) }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -357,6 +398,56 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                     Toast.makeText(context, "نسخه پشتیبان با موفقیت ذخیره شد", Toast.LENGTH_LONG).show()
                 }.onFailure {
                     Toast.makeText(context, "ساخت نسخه پشتیبان انجام نشد", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val csvImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val csvText = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    } ?: error("فایل قابل خواندن نیست")
+                    val rows = parseCsvRows(csvText)
+                    require(rows.size >= 2) { "فایل CSV خالی است یا ردیفی ندارد" }
+                    val headers = rows.first().map { it.trim().removePrefix("\uFEFF") }
+                    fun column(vararg names: String): Int = headers.indexOfFirst { it in names }
+                    val trackingIndex = column("کد رهگیری", "trackingCode", "barcode")
+                    val recipientIndex = column("نام گیرنده", "recipient", "گیرنده")
+                    val addressIndex = column("نشانی", "آدرس", "address")
+                    val phoneIndex = column("شماره تماس", "تلفن", "phone")
+                    val noteIndex = column("یادداشت", "note")
+                    require(trackingIndex >= 0) { "ستون کد رهگیری در فایل پیدا نشد" }
+                    require(recipientIndex >= 0 && addressIndex >= 0) { "ستون نام گیرنده یا نشانی در فایل پیدا نشد" }
+                    val knownCodes = parcelDao.getAllParcels().map { it.trackingCode.trim().lowercase(java.util.Locale.ROOT) }.toMutableSet()
+                    val imported = mutableListOf<Delivery>()
+                    val issues = mutableListOf<String>()
+                    var skipped = 0
+                    rows.drop(1).forEachIndexed { rowIndex, row ->
+                        fun value(index: Int) = if (index >= 0) row.getOrNull(index)?.trim().orEmpty() else ""
+                        val code = value(trackingIndex)
+                        if (code.isBlank()) {
+                            skipped++
+                            if (issues.size < 5) issues.add("ردیف ${rowIndex + 2}: کد رهگیری خالی است")
+                        } else if (!knownCodes.add(code.lowercase(java.util.Locale.ROOT))) {
+                            skipped++
+                            if (issues.size < 5) issues.add("ردیف ${rowIndex + 2}: کد رهگیری تکراری است")
+                        } else {
+                            imported.add(Delivery(
+                                recipient = value(recipientIndex).ifBlank { "نامشخص" },
+                                address = value(addressIndex).ifBlank { "نشانی ثبت نشده" },
+                                trackingCode = code,
+                                phone = value(phoneIndex),
+                                note = value(noteIndex)
+                            ))
+                        }
+                    }
+                    require(imported.isNotEmpty()) { "هیچ مرسوله جدید و معتبری برای ورود پیدا نشد" }
+                    pendingCsvImport = CsvImportPreview(imported, skipped, issues)
+                }.onFailure {
+                    Toast.makeText(context, it.message ?: "خواندن فایل CSV ناموفق بود", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -511,6 +602,35 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
     val pending = deliveries.count { it.status == "در انتظار تحویل" }
     val delivered = deliveries.count { it.status == "تحویل شد" }
     val failed = deliveries.count { it.status == "عدم تحویل" }
+
+    pendingCsvImport?.let { preview ->
+        AlertDialog(
+            onDismissRequest = { pendingCsvImport = null },
+            title = { Text("پیش‌نمایش ورود گروهی مرسوله‌ها") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("مرسوله‌های آماده ثبت: ${preview.parcels.size}")
+                    Text("ردیف‌های ردشده یا تکراری: ${preview.skipped}", color = if (preview.skipped > 0) WarningOrange else SuccessGreen)
+                    Text("مرسوله‌های جدید با وضعیت «در انتظار تحویل» ثبت می‌شوند؛ اطلاعات قبلی تغییر نمی‌کند.")
+                    preview.issues.forEach { Text(it, color = WarningOrange, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val data = preview.parcels
+                    pendingCsvImport = null
+                    scope.launch {
+                        var insertedCount = 0
+                        data.forEach { item ->
+                            if (parcelDao.insert(item) != -1L) insertedCount++
+                        }
+                        Toast.makeText(context, "${insertedCount} مرسوله از فایل CSV ثبت شد", Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("ثبت مرسوله‌ها") }
+            },
+            dismissButton = { TextButton(onClick = { pendingCsvImport = null }) { Text("انصراف") } }
+        )
+    }
 
     pendingRestore?.let { snapshot ->
         AlertDialog(
@@ -668,6 +788,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 onExportBackup = { backupLauncher.launch("postyar-backup-${System.currentTimeMillis()}.json") },
                 onExportCsv = { csvLauncher.launch("postyar-parcels-${System.currentTimeMillis()}.csv") },
                 onImportBackup = { restoreLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
+                onImportCsv = { csvImportLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "application/vnd.ms-excel", "text/plain")) },
                 onShiftToggle = {
                     if (shiftStartedAt == null) {
                         val started = System.currentTimeMillis()
@@ -1655,6 +1776,7 @@ private fun PerformanceScreen(
     onExportBackup: () -> Unit,
     onExportCsv: () -> Unit,
     onImportBackup: () -> Unit,
+    onImportCsv: () -> Unit,
     onShiftToggle: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1722,6 +1844,13 @@ private fun PerformanceScreen(
                     color = MutedText,
                     style = MaterialTheme.typography.bodySmall
                 )
+                OutlinedButton(
+                    onClick = onImportCsv,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("ورود گروهی مرسوله‌ها از فایل Excel / CSV")
+                }
                 OutlinedButton(
                     onClick = onImportBackup,
                     modifier = Modifier.fillMaxWidth(),
