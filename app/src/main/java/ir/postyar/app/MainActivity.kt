@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Call
@@ -703,12 +705,18 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
                     icon = { AnimatedNavIcon(Icons.Outlined.Assignment, selectedTab == 2) },
-                    label = { Text("عملکرد") }
+                    label = { Text("گزارش‌ها") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    icon = { AnimatedNavIcon(Icons.Outlined.Person, selectedTab == 3) },
+                    label = { Text("حساب") }
                 )
             }
         },
         floatingActionButton = {
-            if (selectedTab != 2) {
+            if (selectedTab == 0 || selectedTab == 1) {
                 FloatingActionButton(
                     onClick = { scanParcel() },
                     containerColor = PostBlue,
@@ -774,12 +782,8 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                     }
                 }
             )
-            else -> PerformanceScreen(
+            2 -> PerformanceScreen(
                 modifier = Modifier.padding(padding),
-                total = deliveries.size,
-                pending = pending,
-                delivered = delivered,
-                failed = failed,
                 employeeCode = employeeCode,
                 shiftStartedAt = shiftStartedAt,
                 activeShiftId = activeShiftId,
@@ -850,11 +854,86 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                     }
                 }
             )
+            else -> AccountScreen(
+                modifier = Modifier.padding(padding),
+                employeeCode = employeeCode,
+                onLogout = {
+                    context.getSharedPreferences("postyar_session", android.content.Context.MODE_PRIVATE).edit().remove("employee_code").apply()
+                    employeeCode = ""
+                    isLoggedIn = false
+                },
+                onExportBackup = { backupLauncher.launch("postyar-backup-${System.currentTimeMillis()}.json") },
+                onExportCsv = { csvLauncher.launch("postyar-parcels-${System.currentTimeMillis()}.csv") },
+                onImportBackup = { restoreLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
+                onImportCsv = { csvImportLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "application/vnd.ms-excel", "text/plain")) }
+            )
         }
         }
     }
 }
 
+
+@Composable
+private fun AccountScreen(
+    modifier: Modifier,
+    employeeCode: String,
+    onLogout: () -> Unit,
+    onExportBackup: () -> Unit,
+    onExportCsv: () -> Unit,
+    onImportBackup: () -> Unit,
+    onImportCsv: () -> Unit
+) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("حساب و تنظیمات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("اطلاعات حساب کاربری و مدیریت داده‌های برنامه", color = MutedText)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("پروفایل پستچی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PostNavy)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("شماره پرسنلی", color = MutedText)
+                    Text(employeeCode, fontWeight = FontWeight.Bold, color = PostBlue)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("وضعیت حساب", color = MutedText)
+                    Text("ورود آزمایشی روی دستگاه", fontWeight = FontWeight.SemiBold, color = WarningOrange)
+                }
+                Text("اطلاعات شیفت و منطقه پس از اتصال به سامانه سازمانی نمایش داده می‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Text("خروج از حساب")
+                }
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("مدیریت اطلاعات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PostNavy)
+                OutlinedButton(onClick = onExportBackup, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Text("خروجی و نسخه پشتیبان اطلاعات")
+                }
+                OutlinedButton(onClick = onExportCsv, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Text("دریافت فهرست مرسوله‌ها (CSV)")
+                }
+                Text("فایل CSV در نرم‌افزار Excel قابل باز شدن است.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onImportCsv, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Text("ورود گروهی مرسوله‌ها از فایل CSV")
+                }
+                OutlinedButton(onClick = onImportBackup, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Text("بازیابی اطلاعات از فایل پشتیبان")
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun LoginScreen(onLogin: (String) -> Unit) {
@@ -1785,10 +1864,6 @@ private fun DeliveryCard(
 @Composable
 private fun PerformanceScreen(
     modifier: Modifier,
-    total: Int,
-    pending: Int,
-    delivered: Int,
-    failed: Int,
     employeeCode: String,
     shiftStartedAt: Long?,
     activeShiftId: String?,
@@ -1860,41 +1935,6 @@ private fun PerformanceScreen(
                 }
                 Surface(color = Color(0xFFE8ECF3), modifier = Modifier.fillMaxWidth().height(1.dp)) {}
 
-                OutlinedButton(
-                    onClick = onExportBackup,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Outlined.Assignment, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("خروجی و نسخه پشتیبان اطلاعات")
-                }
-                OutlinedButton(
-                    onClick = onExportCsv,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("دریافت فهرست مرسوله‌ها (Excel / CSV)")
-                }
-                Text(
-                    "این فایل شامل فهرست مرسوله‌ها و جزئیات ثبت‌شده آن‌هاست و در Excel قابل باز شدن است.",
-                    color = MutedText,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                OutlinedButton(
-                    onClick = onImportCsv,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("ورود گروهی مرسوله‌ها از فایل Excel / CSV")
-                }
-                OutlinedButton(
-                    onClick = onImportBackup,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("بازیابی اطلاعات از فایل پشتیبان")
-                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("روزانه", "هفتگی").forEach { period ->
                         FilterChip(selected = reportPeriod == period, onClick = { reportPeriod = period }, label = { Text(period) }, modifier = Modifier.weight(1f))
@@ -2031,31 +2071,6 @@ private fun PerformanceScreen(
                 }
             }
         }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White)
-        ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("پروفایل پستچی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PostNavy)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("شماره پرسنلی", color = MutedText)
-                    Text(employeeCode, fontWeight = FontWeight.Bold, color = PostBlue)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("وضعیت حساب", color = MutedText)
-                    Text("ورود آزمایشی روی دستگاه", fontWeight = FontWeight.SemiBold, color = WarningOrange)
-                }
-                Text("اطلاعات شیفت و منطقه پس از اتصال به سامانه سازمانی نمایش داده می‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        StatCard("کل مرسولات", total.toString(), Color(0xFFE4ECFF), PostBlue, Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard("تحویل‌شده", delivered.toString(), Color(0xFFE1F5EC), SuccessGreen, Modifier.weight(1f))
-            StatCard("عدم تحویل", failed.toString(), Color(0xFFFFE8E8), Color(0xFFB33D48), Modifier.weight(1f))
-        }
-        StatCard("باقی‌مانده برای توزیع", pending.toString(), Color(0xFFFFF1DB), WarningOrange, Modifier.fillMaxWidth())
-        Text("این آمار از مرسولات ذخیره‌شده روی همین دستگاه محاسبه می‌شود و هنوز با سامانه مرکزی پست همگام‌سازی نمی‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
     }
 
     if (showEndShiftConfirmation) {
