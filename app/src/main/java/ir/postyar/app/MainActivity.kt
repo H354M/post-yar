@@ -1175,10 +1175,6 @@ private fun ParcelScreen(
     var optimizedStops by remember { mutableStateOf<List<Delivery>>(emptyList()) }
     var isOptimizingRoute by remember { mutableStateOf(false) }
     var routeOptimizationMessage by remember { mutableStateOf<String?>(null) }
-    val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        if (grants.values.any { it }) routeScope.launch { runRouteOptimization() }
-        else Toast.makeText(context, "برای بهینه‌سازی مسیر، دسترسی موقعیت مکانی لازم است", Toast.LENGTH_LONG).show()
-    }
     var sortMode by remember { mutableStateOf("جدیدترین") }
     LaunchedEffect(deliveries) {
         val validPendingIds = deliveries.filter {
@@ -1210,6 +1206,10 @@ private fun ParcelScreen(
         }
     }
 
+    val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.any { it }) routeScope.launch { runRouteOptimization() }
+        else Toast.makeText(context, "برای بهینه‌سازی مسیر، دسترسی موقعیت مکانی لازم است", Toast.LENGTH_LONG).show()
+    }
     val filters = listOf("همه", "در انتظار", "آدرس ناقص", "شماره ناقص", "تحویل شد", "عدم تحویل", "مأموریت جاری")
     val incompleteAddressCount = deliveries.count { delivery ->
         delivery.address.isBlank() ||
