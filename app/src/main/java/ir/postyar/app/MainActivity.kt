@@ -641,6 +641,7 @@ private fun ParcelScreen(
     onAssignToShift: (Delivery) -> Unit,
     onMultiNavigate: (List<Delivery>) -> Unit
 ) {
+    val context = LocalContext.current
     var editingParcel by remember { mutableStateOf<Delivery?>(null) }
     var selectedParcelIds by remember { mutableStateOf(listOf<Int>()) }
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
@@ -648,10 +649,8 @@ private fun ParcelScreen(
     var photoPickerTargetId by remember { mutableStateOf<Int?>(null) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching { androidx.compose.ui.platform.LocalContext.current }
             val target = photoPickerTargetId
             if (target != null) {
-                val context = androidx.compose.ui.platform.LocalContext.current
                 runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 val current = deliveries.firstOrNull { it.id == target }
                 if (current != null) onSaveEdit(current.copy(photoUri = uri.toString()))
