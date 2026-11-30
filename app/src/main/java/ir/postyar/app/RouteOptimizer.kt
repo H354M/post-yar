@@ -15,13 +15,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.util.Locale
-import java.util.concurrent.Executor
 import kotlin.coroutines.resume
 
 data class RouteOptimizationResult(
     val orderedStops: List<Delivery>,
     val updatedDeliveries: List<Delivery>,
-    val message: String
+    val message: String,
+    val distanceSummary: String
 )
 
 private data class RoutePoint(val delivery: Delivery, val latitude: Double, val longitude: Double)
@@ -34,7 +34,9 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
     val updated = mutableListOf<Delivery>()
     var failed = 0
     for (parcel in stops) {
-        val point = if (parcel.latitude != null && parcel.longitude != null) {
+        val point = if (parcel.latitude != null && parcel.longitude != null &&
+            parcel.latitude in -90.0..90.0 && parcel.longitude in -180.0..180.0
+        ) {
             RoutePoint(parcel, parcel.latitude, parcel.longitude)
         } else {
             val coordinates = withContext(Dispatchers.IO) {
@@ -44,7 +46,7 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
                         it.latitude to it.longitude
                     }
                 }.getOrNull()
-            }
+            }?.takeIf { it.first in -90.0..90.0 && it.second in -180.0..180.0 }
             if (coordinates == null) {
                 failed++
                 null
@@ -59,18 +61,30 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
     require(resolved.size >= 2) {
         "مختصات کمتر از دو آدرس پیدا شد. آدرس‌ها را کامل‌تر کنید و دوباره تلاش کنید."
     }
-    val ordered = nearestNeighborWithTwoOpt(origin.latitude, origin.longitude, resolved)
+
+    val originalDistance = routeDistance(origin.latitude, origin.longitude, resolved)
+    val ordered = optimizeOpenRoute(origin.latitude, origin.longitude, resolved)
+    val optimizedDistance = routeDistance(origin.latitude, origin.longitude, ordered)
+    val savedMeters = (originalDistance - optimizedDistance).coerceAtLeast(0.0)
+    val distanceSummary = buildString {
+        append("مسافت مستقیم تخمینی: ")
+        append(formatDistance(optimizedDistance))
+        if (savedMeters >= 100.0) {
+            append("  •  کاهش نسبت به ترتیب انتخاب: ")
+            append(formatDistance(savedMeters))
+        }
+    }
     val note = buildString {
         append("از موقعیت فعلی شما، ")
         append(ordered.size)
         append(" مقصد مرتب شد.")
-        if (failed > 0) append(" مختصات ").append(failed).append(" مرسوله پیدا نشد و در این ترتیب نیامد.")
-        append(" محاسبه بر اساس فاصله مستقیم است، نه زمان رانندگی.")
+        if (failed > 0) append(" مختصات ").append(failed).append(" مرسوله پیدا نشد؛ این مرسوله‌ها در مسیر پیشنهادی قرار نگرفتند.")
+        append(" مسیر با الگوریتم نزدیک‌ترین همسایه و بهبود جابه‌جایی توقف‌ها محاسبه شده است.")
     }
-    return RouteOptimizationResult(ordered.map { it.delivery }, updated, note)
+    return RouteOptimizationResult(ordered.map { it.delivery }, updated, note, distanceSummary)
 }
 
-private fun nearestNeighborWithTwoOpt(startLat: Double, startLon: Double, points: List<RoutePoint>): List<RoutePoint> {
+private fun optimizeOpenRoute(startLat: Double, startLon: Double, points: List<RoutePoint>): List<RoutePoint> {
     val remaining = points.toMutableList()
     val route = mutableListOf<RoutePoint>()
     var lat = startLat
@@ -82,6 +96,13 @@ private fun nearestNeighborWithTwoOpt(startLat: Double, startLon: Double, points
         lat = next.latitude
         lon = next.longitude
     }
+
+    improveWithTwoOpt(startLat, startLon, route)
+    improveWithRelocation(startLat, startLon, route)
+    return route
+}
+
+private fun improveWithTwoOpt(startLat: Double, startLon: Double, route: MutableList<RoutePoint>) {
     var improved = true
     var passes = 0
     while (improved && passes++ < 40) {
@@ -104,8 +125,46 @@ private fun nearestNeighborWithTwoOpt(startLat: Double, startLon: Double, points
             }
         }
     }
-    return route
 }
+
+private fun improveWithRelocation(startLat: Double, startLon: Double, route: MutableList<RoutePoint>) {
+    var improved = true
+    var passes = 0
+    while (improved && passes++ < 30) {
+        improved = false
+        val currentCost = routeDistance(startLat, startLon, route)
+        search@ for (from in route.indices) {
+            val candidate = route.toMutableList()
+            val stop = candidate.removeAt(from)
+            for (to in 0..candidate.size) {
+                val reordered = candidate.toMutableList().apply { add(to, stop) }
+                val newCost = routeDistance(startLat, startLon, reordered)
+                if (newCost + 1.0 < currentCost) {
+                    route.clear()
+                    route.addAll(reordered)
+                    improved = true
+                    break@search
+                }
+            }
+        }
+    }
+}
+
+private fun routeDistance(startLat: Double, startLon: Double, route: List<RoutePoint>): Double {
+    var total = 0.0
+    var lat = startLat
+    var lon = startLon
+    route.forEach { point ->
+        total += distanceMeters(lat, lon, point.latitude, point.longitude)
+        lat = point.latitude
+        lon = point.longitude
+    }
+    return total
+}
+
+private fun formatDistance(meters: Double): String =
+    if (meters >= 1000.0) String.format(Locale("fa", "IR"), "%.1f کیلومتر", meters / 1000.0)
+    else String.format(Locale("fa", "IR"), "%.0f متر", meters)
 
 private fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val earth = 6371000.0
