@@ -218,6 +218,76 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
     val shiftHistory by parcelDao.observeShiftHistory().collectAsState(initial = emptyList())
     val statusHistory by parcelDao.observeStatusHistory().collectAsState(initial = emptyList())
 
+    val backupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val parcels = parcelDao.getAllParcels()
+                    val shifts = parcelDao.getAllShifts()
+                    val events = parcelDao.getAllStatusEvents()
+                    val backup = JSONObject().apply {
+                        put("format", "postyar-backup")
+                        put("version", 1)
+                        put("createdAt", System.currentTimeMillis())
+                        put("parcels", org.json.JSONArray().apply {
+                            parcels.forEach { item ->
+                                put(JSONObject().apply {
+                                    put("id", item.id)
+                                    put("recipient", item.recipient)
+                                    put("address", item.address)
+                                    put("trackingCode", item.trackingCode)
+                                    put("phone", item.phone)
+                                    put("status", item.status)
+                                    put("failureReason", item.failureReason ?: JSONObject.NULL)
+                                    put("shiftId", item.shiftId ?: JSONObject.NULL)
+                                    put("deliveredAt", item.deliveredAt ?: JSONObject.NULL)
+                                    put("note", item.note)
+                                    put("photoUri", item.photoUri ?: JSONObject.NULL)
+                                    put("photoCapturedAt", item.photoCapturedAt ?: JSONObject.NULL)
+                                    put("deliveredTo", item.deliveredTo ?: JSONObject.NULL)
+                                })
+                            }
+                        })
+                        put("shifts", org.json.JSONArray().apply {
+                            shifts.forEach { item ->
+                                put(JSONObject().apply {
+                                    put("id", item.id)
+                                    put("employeeCode", item.employeeCode)
+                                    put("startedAt", item.startedAt)
+                                    put("endedAt", item.endedAt ?: JSONObject.NULL)
+                                    put("totalCount", item.totalCount)
+                                    put("deliveredCount", item.deliveredCount)
+                                    put("failedCount", item.failedCount)
+                                    put("pendingCount", item.pendingCount)
+                                })
+                            }
+                        })
+                        put("statusHistory", org.json.JSONArray().apply {
+                            events.forEach { item ->
+                                put(JSONObject().apply {
+                                    put("id", item.id)
+                                    put("parcelId", item.parcelId)
+                                    put("status", item.status)
+                                    put("reason", item.reason ?: JSONObject.NULL)
+                                    put("deliveredTo", item.deliveredTo ?: JSONObject.NULL)
+                                    put("changedAt", item.changedAt)
+                                })
+                            }
+                        })
+                    }
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(backup.toString(2).toByteArray(Charsets.UTF_8))
+                    } ?: error("Unable to open backup destination")
+                    Toast.makeText(context, "نسخه پشتیبان با موفقیت ذخیره شد", Toast.LENGTH_LONG).show()
+                }.onFailure {
+                    Toast.makeText(context, "ساخت نسخه پشتیبان انجام نشد", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     if (!isLoggedIn) {
         LoginScreen(onLogin = { code ->
             context.getSharedPreferences("postyar_session", android.content.Context.MODE_PRIVATE)
@@ -458,6 +528,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 activeShiftId = activeShiftId,
                 deliveries = deliveries,
                 shiftHistory = shiftHistory,
+                onExportBackup = { backupLauncher.launch("postyar-backup-${System.currentTimeMillis()}.json") },
                 onShiftToggle = {
                     if (shiftStartedAt == null) {
                         val started = System.currentTimeMillis()
@@ -1442,6 +1513,7 @@ private fun PerformanceScreen(
     activeShiftId: String?,
     deliveries: List<Delivery>,
     shiftHistory: List<ShiftRecord>,
+    onExportBackup: () -> Unit,
     onShiftToggle: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1488,6 +1560,20 @@ private fun PerformanceScreen(
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("گزارش دوره‌ای عملکرد", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PostNavy)
+                OutlinedButton(
+                    onClick = onExportBackup,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Outlined.Assignment, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("خروجی و نسخه پشتیبان اطلاعات")
+                }
+                Text(
+                    "شامل مرسولات، مأموریت‌ها و سوابق تغییر وضعیت است. فایل‌های عکس به‌صورت جداگانه منتقل نمی‌شوند.",
+                    color = MutedText,
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("روزانه", "هفتگی").forEach { period ->
                         FilterChip(selected = reportPeriod == period, onClick = { reportPeriod = period }, label = { Text(period) }, modifier = Modifier.weight(1f))
