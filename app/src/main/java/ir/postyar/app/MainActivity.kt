@@ -146,11 +146,11 @@ private fun parseCsvRows(content: String): List<List<String>> {
             char == delimiter && !quoted -> {
                 row.add(cell.toString()); cell.setLength(0)
             }
-            (char == '\\n' || char == '\\r') && !quoted -> {
+            (char == '\n' || char == '\r') && !quoted -> {
                 row.add(cell.toString()); cell.setLength(0)
                 if (row.any { it.isNotBlank() }) rows.add(row)
                 row = mutableListOf()
-                if (char == '\\r' && index + 1 < text.length && text[index + 1] == '\\n') index++
+                if (char == '\r' && index + 1 < text.length && text[index + 1] == '\n') index++
             }
             else -> cell.append(char)
         }
