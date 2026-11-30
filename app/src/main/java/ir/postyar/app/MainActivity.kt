@@ -569,7 +569,8 @@ private fun HomeScreen(
                 Column(Modifier.padding(22.dp)) {
                     Text("سلام، خسته نباشی 👋", color = Color(0xFFD5E2FF), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(8.dp))
-                    Text("امروز چند مرسوله\nدر مسیر توست؟", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("امروز چند مرسوله
+در مسیر توست؟", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(18.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("$total", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold)
@@ -650,7 +651,27 @@ private fun ParcelScreen(
     var selectedParcelIds by remember { mutableStateOf(listOf<Int>()) }
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
-    var photoPickerTargetId by remember { mutableStateOf<Int?>(null) }\n    var cameraTargetId by remember { mutableStateOf<Int?>(null) }\n    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->\n        val target = cameraTargetId\n        if (bitmap != null && target != null) {\n            runCatching {\n                val folder = File(context.filesDir, "parcel_photos").apply { mkdirs() }\n                val file = File(folder, "parcel_${target}_${System.currentTimeMillis()}.jpg")\n                FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }\n                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)\n                val capturedAt = System.currentTimeMillis()\n                val current = deliveries.firstOrNull { it.id == target }\n                if (current != null) {\n                    val updated = current.copy(photoUri = uri.toString(), photoCapturedAt = capturedAt)\n                    onSaveEdit(updated)\n                    editingParcel = updated\n                }\n                Toast.makeText(context, "عکس ثبت شد", Toast.LENGTH_SHORT).show()\n            }.onFailure { Toast.makeText(context, "ذخیره عکس انجام نشد", Toast.LENGTH_LONG).show() }\n        } else if (target != null) Toast.makeText(context, "عکسی ثبت نشد", Toast.LENGTH_SHORT).show()\n    }
+    var photoPickerTargetId by remember { mutableStateOf<Int?>(null) }
+    var cameraTargetId by remember { mutableStateOf<Int?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        val target = cameraTargetId
+        if (bitmap != null && target != null) {
+            runCatching {
+                val folder = File(context.filesDir, "parcel_photos").apply { mkdirs() }
+                val file = File(folder, "parcel_${target}_${System.currentTimeMillis()}.jpg")
+                FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                val capturedAt = System.currentTimeMillis()
+                val current = deliveries.firstOrNull { it.id == target }
+                if (current != null) {
+                    val updated = current.copy(photoUri = uri.toString(), photoCapturedAt = capturedAt)
+                    onSaveEdit(updated)
+                    editingParcel = updated
+                }
+                Toast.makeText(context, "عکس ثبت شد", Toast.LENGTH_SHORT).show()
+            }.onFailure { Toast.makeText(context, "ذخیره عکس انجام نشد", Toast.LENGTH_LONG).show() }
+        } else if (target != null) Toast.makeText(context, "عکسی ثبت نشد", Toast.LENGTH_SHORT).show()
+    }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val target = photoPickerTargetId
@@ -658,7 +679,8 @@ private fun ParcelScreen(
                 runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 val current = deliveries.firstOrNull { it.id == target }
                 if (current != null) onSaveEdit(current.copy(photoUri = uri.toString()))
-                editingParcel = current?.copy(photoUri = uri.toString(), photoCapturedAt = System.currentTimeMillis())\n                if (current != null) onSaveEdit(current.copy(photoUri = uri.toString(), photoCapturedAt = System.currentTimeMillis()))
+                editingParcel = current?.copy(photoUri = uri.toString(), photoCapturedAt = System.currentTimeMillis())
+                if (current != null) onSaveEdit(current.copy(photoUri = uri.toString(), photoCapturedAt = System.currentTimeMillis()))
             }
         }
     }
@@ -969,7 +991,8 @@ private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onPickPhot
     var address by remember(parcel.id) { mutableStateOf(parcel.address) }
     var phone by remember(parcel.id) { mutableStateOf(parcel.phone) }
     var trackingCode by remember(parcel.id) { mutableStateOf(parcel.trackingCode) }
-    var photoUri by remember(parcel.id) { mutableStateOf(parcel.photoUri) }\n    var photoCapturedAt by remember(parcel.id) { mutableStateOf(parcel.photoCapturedAt) }
+    var photoUri by remember(parcel.id) { mutableStateOf(parcel.photoUri) }
+    var photoCapturedAt by remember(parcel.id) { mutableStateOf(parcel.photoCapturedAt) }
     var note by remember(parcel.id) { mutableStateOf(parcel.note) }
     val valid = recipient.isNotBlank() && address.isNotBlank() && trackingCode.isNotBlank() && isValidIranMobile(phone)
     AlertDialog(
@@ -982,7 +1005,8 @@ private fun EditParcelDialog(parcel: Delivery, onDismiss: () -> Unit, onPickPhot
                 OutlinedTextField(value = trackingCode, onValueChange = {}, label = { Text("کد رهگیری (غیرقابل ویرایش)") }, singleLine = true, readOnly = true)
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("آدرس کامل") }, minLines = 2)
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("یادداشت پستچی (اختیاری)") }, placeholder = { Text("مثلاً زنگ واحد خراب است یا تماس قبل از مراجعه") }, minLines = 2)
-                OutlinedButton(onClick = onTakePhoto, modifier = Modifier.fillMaxWidth()) { Text("📸 ثبت عکس با دوربین") }\n                OutlinedButton(onClick = onPickPhoto, modifier = Modifier.fillMaxWidth()) { Text("انتخاب از گالری") }
+                OutlinedButton(onClick = onTakePhoto, modifier = Modifier.fillMaxWidth()) { Text("📸 ثبت عکس با دوربین") }
+                OutlinedButton(onClick = onPickPhoto, modifier = Modifier.fillMaxWidth()) { Text("انتخاب از گالری") }
                 if (!photoUri.isNullOrBlank()) Text("عکس ثبت شده${photoCapturedAt?.let { " در " + java.text.SimpleDateFormat("yyyy/MM/dd - HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date(it)) } ?: ""}", color = SuccessGreen, style = MaterialTheme.typography.bodySmall)
                 Text("وضعیت مرسوله: " + parcel.status, color = MutedText, style = MaterialTheme.typography.bodySmall)
             }
@@ -1128,7 +1152,8 @@ private fun DeliveryCard(
                                 if (delivery.phone.isNotBlank()) "شماره تماس: ${delivery.phone}" else null,
                                 if (delivery.address.isNotBlank()) "آدرس: ${delivery.address}" else null,
                                 "وضعیت: ${delivery.status}"
-                            ).filterNotNull().joinToString("\\n")
+                            ).filterNotNull().joinToString("\
+")
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, "اطلاعات مرسوله ${delivery.trackingCode}")
@@ -1356,7 +1381,8 @@ private fun PerformanceScreen(
                             "میانگین زمان مأموریت: $durationLabel",
                             "",
                             "این گزارش از اطلاعات ذخیره‌شده روی دستگاه تهیه شده است."
-                        ).joinToString("\n")
+                        ).joinToString("
+")
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_SUBJECT, "پست‌یار - $periodLabel")
