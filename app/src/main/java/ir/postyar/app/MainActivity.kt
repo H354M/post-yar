@@ -304,7 +304,9 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                             note = item.optString("note"),
                             photoUri = null,
                             photoCapturedAt = null,
-                            deliveredTo = item.optString("deliveredTo").takeUnless { item.isNull("deliveredTo") || it == "null" }
+                            deliveredTo = item.optString("deliveredTo").takeUnless { item.isNull("deliveredTo") || it == "null" },
+                            latitude = if (item.isNull("latitude")) null else item.optDouble("latitude"),
+                            longitude = if (item.isNull("longitude")) null else item.optDouble("longitude")
                         )
                     }
                     val normalizedCodes = restoredParcels.map { it.trackingCode.lowercase(java.util.Locale.ROOT) }
@@ -373,6 +375,8 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                                     put("photoUri", item.photoUri ?: JSONObject.NULL)
                                     put("photoCapturedAt", item.photoCapturedAt ?: JSONObject.NULL)
                                     put("deliveredTo", item.deliveredTo ?: JSONObject.NULL)
+                                    put("latitude", item.latitude ?: JSONObject.NULL)
+                                    put("longitude", item.longitude ?: JSONObject.NULL)
                                 })
                             }
                         })
@@ -1127,6 +1131,7 @@ private fun ParcelScreen(
     onMultiNavigate: (List<Delivery>) -> Unit
 ) {
     val context = LocalContext.current
+    val routeScope = rememberCoroutineScope()
     var editingParcel by remember { mutableStateOf<Delivery?>(null) }
     var selectedParcelIds by remember { mutableStateOf(listOf<Int>()) }
     var deletingParcel by remember { mutableStateOf<Delivery?>(null) }
@@ -1167,6 +1172,13 @@ private fun ParcelScreen(
         }
     }
     var showMultiRouteOptions by remember { mutableStateOf(false) }
+    var optimizedStops by remember { mutableStateOf<List<Delivery>>(emptyList()) }
+    var isOptimizingRoute by remember { mutableStateOf(false) }
+    var routeOptimizationMessage by remember { mutableStateOf<String?>(null) }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.any { it }) routeScope.launch { runRouteOptimization() }
+        else Toast.makeText(context, "برای بهینه‌سازی مسیر، دسترسی موقعیت مکانی لازم است", Toast.LENGTH_LONG).show()
+    }
     var sortMode by remember { mutableStateOf("جدیدترین") }
     LaunchedEffect(deliveries) {
         val validPendingIds = deliveries.filter {
@@ -1177,6 +1189,27 @@ private fun ParcelScreen(
         }.map { it.id }.toSet()
         selectedParcelIds = selectedParcelIds.filter { it in validPendingIds }
     }
+    suspend fun runRouteOptimization() {
+        val selected = selectedParcelIds.mapNotNull { id -> deliveries.find { it.id == id && it.status == "در انتظار تحویل" } }
+        if (selected.size < 2) {
+            Toast.makeText(context, "برای بهینه‌سازی حداقل دو مرسوله انتخاب کنید", Toast.LENGTH_SHORT).show()
+            return
+        }
+        isOptimizingRoute = true
+        routeOptimizationMessage = null
+        try {
+            val result = optimizeDeliveryRoute(context, selected)
+            result.updatedDeliveries.forEach(onSaveEdit)
+            optimizedStops = result.orderedStops
+            routeOptimizationMessage = result.message
+            showMultiRouteOptions = true
+        } catch (error: Exception) {
+            Toast.makeText(context, error.message ?: "بهینه‌سازی مسیر انجام نشد", Toast.LENGTH_LONG).show()
+        } finally {
+            isOptimizingRoute = false
+        }
+    }
+
     val filters = listOf("همه", "در انتظار", "آدرس ناقص", "شماره ناقص", "تحویل شد", "عدم تحویل", "مأموریت جاری")
     val incompleteAddressCount = deliveries.count { delivery ->
         delivery.address.isBlank() ||
@@ -1213,7 +1246,6 @@ private fun ParcelScreen(
             !it.address.contains("پس از اتصال به سامانه پستی") &&
             !it.address.contains("دریافت نشده") }
         .sortedByDescending { it.id }
-        .take(10)
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         OutlinedButton(
@@ -1341,10 +1373,19 @@ private fun ParcelScreen(
                             }
                         }
                     Button(
-                        onClick = { showMultiRouteOptions = true },
+                        onClick = {
+                            val fine = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                            val coarse = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                            if (fine || coarse) routeScope.launch { runRouteOptimization() }
+                            else locationPermissionLauncher.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                        },
+                        enabled = selectedParcelIds.size >= 2 && !isOptimizingRoute,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
-                    ) { Text("انتخاب روش مسیریابی چندمرسوله‌ای") }
+                    ) { Text(if (isOptimizingRoute) "در حال محاسبه ترتیب تحویل…" else "بهینه‌سازی مسیر با موقعیت فعلی") }
+                    TextButton(onClick = { optimizedStops = emptyList(); routeOptimizationMessage = null; showMultiRouteOptions = true }, enabled = selectedParcelIds.size >= 2, modifier = Modifier.fillMaxWidth()) {
+                        Text("تنظیم دستی ترتیب / مسیریابی")
+                    }
                     TextButton(onClick = { selectedParcelIds = emptyList() }, modifier = Modifier.align(Alignment.End)) {
                         Text("پاک کردن انتخاب‌ها")
                     }
@@ -1385,15 +1426,18 @@ private fun ParcelScreen(
     }
 
     if (showMultiRouteOptions) {
-        val chosenStops = selectedParcelIds.mapNotNull { id ->
+        val selectedStops = selectedParcelIds.mapNotNull { id ->
             deliveries.find { it.id == id && it.status == "در انتظار تحویل" }
         }
+        val chosenStops = if (optimizedStops.map { it.id }.toSet() == selectedStops.map { it.id }.toSet()) optimizedStops else selectedStops
         AlertDialog(
             onDismissRequest = { showMultiRouteOptions = false },
             title = { Text("روش مسیریابی چندمرسوله‌ای", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("ترتیب توقف‌ها مطابق فهرست زیر است. می‌توانید مسیر یک‌جا را در Google Maps باز کنید یا هر توقف را جداگانه با برنامه دلخواه مسیریابی کنید.")
+                    Text(routeOptimizationMessage ?: "ترتیب توقف‌ها دستی است و هنوز بهینه‌سازی نشده است.")
+                    if (optimizedStops.isNotEmpty()) Text("این ترتیب با فاصله مستقیم از موقعیت فعلی محاسبه شده؛ زمان رانندگی، ترافیک و یک‌طرفه بودن خیابان‌ها در این نسخه لحاظ نمی‌شود.", color = WarningOrange, style = MaterialTheme.typography.bodySmall)
+                    Text("در هر بار حداکثر ۱۰ مقصد اول به نقشه ارسال می‌شود؛ بقیه مقصدها در فهرست مرتب‌شده باقی می‌مانند.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     Text("مسیر انتخاب‌شده: ${chosenStops.size} توقف", color = PostBlue, fontWeight = FontWeight.SemiBold)
                     chosenStops.forEachIndexed { index, stop ->
                         Row(
@@ -1412,7 +1456,7 @@ private fun ParcelScreen(
                     enabled = chosenStops.size >= 2,
                     onClick = {
                         showMultiRouteOptions = false
-                        onMultiNavigate(chosenStops)
+                        onMultiNavigate(chosenStops.take(10))
                     }
                 ) { Text("مسیر یک‌جای Google Maps") }
             },
