@@ -31,7 +31,8 @@ data class Delivery(
     val deliveredAt: Long? = null,
     val note: String = "",
     val photoUri: String? = null,
-    val photoCapturedAt: Long? = null
+    val photoCapturedAt: Long? = null,
+    val deliveredTo: String? = null
 )
 
 @Entity(tableName = "shifts")
@@ -73,7 +74,7 @@ interface ParcelDao {
     fun observeShiftHistory(): Flow<List<ShiftRecord>>
 }
 
-@Database(entities = [Delivery::class, ShiftRecord::class], version = 7, exportSchema = false)
+@Database(entities = [Delivery::class, ShiftRecord::class], version = 8, exportSchema = false)
 abstract class ParcelDatabase : RoomDatabase() {
     abstract fun parcelDao(): ParcelDao
 
@@ -124,6 +125,12 @@ abstract class ParcelDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE parcels ADD COLUMN deliveredTo TEXT")
+            }
+        }
+
         @Volatile private var INSTANCE: ParcelDatabase? = null
 
         fun get(context: Context): ParcelDatabase =
@@ -132,7 +139,7 @@ abstract class ParcelDatabase : RoomDatabase() {
                     context.applicationContext,
                     ParcelDatabase::class.java,
                     "postyar.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
             }
     }
 }
