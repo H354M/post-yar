@@ -308,12 +308,13 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
             .onFailure { Toast.makeText(context, "برنامه پیامک در دسترس نیست", Toast.LENGTH_SHORT).show() }
     }
 
-    fun updateStatus(delivery: Delivery, status: String, failureReason: String? = null) {
+    fun updateStatus(delivery: Delivery, status: String, failureReason: String? = null, deliveredTo: String? = null) {
         scope.launch {
             parcelDao.update(delivery.copy(
                 status = status,
                 failureReason = if (status == "عدم تحویل") failureReason else null,
-                deliveredAt = if (status == "تحویل شد") System.currentTimeMillis() else null
+                deliveredAt = if (status == "تحویل شد") System.currentTimeMillis() else null,
+                deliveredTo = if (status == "تحویل شد") deliveredTo?.trim()?.takeIf { it.isNotBlank() } else null
             ))
         }
     }
@@ -410,7 +411,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 onSearchChange = { searchQuery = it },
                 onNavigate = { openMap(it) },
                 onSms = { sendSms(it) },
-                onDelivered = { updateStatus(it, "تحویل شد") },
+                onDelivered = { receiver -> updateStatus(it, "تحویل شد", deliveredTo = receiver) },
                 onNotDelivered = { delivery, reason -> updateStatus(delivery, "عدم تحویل", reason) },
                 onSaveEdit = { edited -> scope.launch { parcelDao.update(edited) } },
                 onAdd = { item ->
@@ -605,7 +606,7 @@ private fun HomeScreen(
                     Text("همه مرسولات تعیین‌تکلیف شده‌اند. عالیه!", modifier = Modifier.padding(20.dp), color = SuccessGreen)
                 }
             } else {
-                DeliveryCard(nextDelivery, onNavigate = { onNavigate(nextDelivery) }, onSms = { onSms(nextDelivery) }, onDelivered = {}, onNotDelivered = {}, compact = true)
+                DeliveryCard(nextDelivery, onNavigate = { onNavigate(nextDelivery) }, onSms = { onSms(nextDelivery) }, onDelivered = { _ -> }, onNotDelivered = {}, compact = true)
             }
         }
         item {
@@ -1059,7 +1060,7 @@ private fun DeliveryCard(
     delivery: Delivery,
     onNavigate: () -> Unit,
     onSms: () -> Unit,
-    onDelivered: () -> Unit,
+    onDelivered: (String) -> Unit,
     onNotDelivered: (String) -> Unit,
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
@@ -1076,6 +1077,7 @@ private fun DeliveryCard(
         else -> WarningOrange
     }
     var pendingStatus by remember(delivery.id) { mutableStateOf<String?>(null) }
+    var receiverName by remember(delivery.id) { mutableStateOf(delivery.recipient) }
     var showFailureReasonDialog by remember(delivery.id) { mutableStateOf(false) }
     val navigateInteraction = remember(delivery.id) { MutableInteractionSource() }
     val smsInteraction = remember(delivery.id) { MutableInteractionSource() }
@@ -1125,6 +1127,20 @@ private fun DeliveryCard(
                     modifier = Modifier.align(Alignment.End)
                 ) {
                     Text("کپی آدرس")
+                }
+            }
+            if (delivery.status == "تحویل شد") {
+                delivery.deliveredAt?.let { deliveredTime ->
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        "زمان تحویل: " + java.text.SimpleDateFormat("HH:mm - yyyy/MM/dd", java.util.Locale("fa", "IR")).format(java.util.Date(deliveredTime)),
+                        color = SuccessGreen,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                delivery.deliveredTo?.takeIf { it.isNotBlank() }?.let { receiver ->
+                    Text("تحویل‌گیرنده: ${receiver}", color = MutedText, style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (!delivery.photoUri.isNullOrBlank()) {
@@ -1298,17 +1314,29 @@ private fun DeliveryCard(
             onDismissRequest = { pendingStatus = null },
             title = { Text(if (nextStatus == "تحویل شد") "تأیید تحویل مرسوله" else "تأیید عدم تحویل") },
             text = {
-                Text(
-                    if (nextStatus == "تحویل شد")
-                        "آیا مرسوله با کد ${delivery.trackingCode} واقعاً به گیرنده تحویل داده شد؟"
-                    else
-                        "آیا از ثبت وضعیت عدم تحویل برای مرسوله ${delivery.trackingCode} اطمینان دارید؟"
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        if (nextStatus == "تحویل شد")
+                            "آیا مرسوله با کد ${delivery.trackingCode} واقعاً تحویل داده شد؟ نام تحویل‌گیرنده را هم ثبت کن."
+                        else
+                            "آیا از ثبت وضعیت عدم تحویل برای مرسوله ${delivery.trackingCode} اطمینان دارید؟"
+                    )
+                    if (nextStatus == "تحویل شد") {
+                        OutlinedTextField(
+                            value = receiverName,
+                            onValueChange = { receiverName = it },
+                            label = { Text("نام تحویل‌گیرنده") },
+                            placeholder = { Text("نام گیرنده یا شخص تحویل‌گیرنده") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
                     if (nextStatus == "تحویل شد") {
-                        onDelivered()
+                        onDelivered(receiverName)
                     } else {
                         showFailureReasonDialog = true
                     }
