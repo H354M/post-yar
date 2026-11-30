@@ -13,6 +13,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Entity(
@@ -97,6 +98,38 @@ interface ParcelDao {
 
     @Query("SELECT * FROM parcel_status_history ORDER BY changedAt DESC")
     fun observeStatusHistory(): Flow<List<ParcelStatusEvent>>
+
+    @Query("DELETE FROM parcel_status_history")
+    suspend fun clearStatusHistory()
+
+    @Query("DELETE FROM parcels")
+    suspend fun clearParcels()
+
+    @Query("DELETE FROM shifts")
+    suspend fun clearShifts()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertParcels(items: List<Delivery>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertShifts(items: List<ShiftRecord>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStatusEvents(items: List<ParcelStatusEvent>)
+
+    @Transaction
+    suspend fun replaceAllData(
+        parcels: List<Delivery>,
+        shifts: List<ShiftRecord>,
+        events: List<ParcelStatusEvent>
+    ) {
+        clearStatusHistory()
+        clearParcels()
+        clearShifts()
+        if (parcels.isNotEmpty()) insertParcels(parcels)
+        if (shifts.isNotEmpty()) insertShifts(shifts)
+        if (events.isNotEmpty()) insertStatusEvents(events)
+    }
 }
 
 @Database(entities = [Delivery::class, ShiftRecord::class, ParcelStatusEvent::class], version = 9, exportSchema = false)
