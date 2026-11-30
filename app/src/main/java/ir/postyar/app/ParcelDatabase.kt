@@ -99,6 +99,12 @@ interface ParcelDao {
     @Query("SELECT * FROM parcel_status_history ORDER BY changedAt DESC")
     fun observeStatusHistory(): Flow<List<ParcelStatusEvent>>
 
+    @Query("SELECT * FROM parcel_status_history WHERE parcelId = :parcelId ORDER BY changedAt DESC, id DESC")
+    suspend fun getStatusEventsForParcel(parcelId: Int): List<ParcelStatusEvent>
+
+    @Delete
+    suspend fun deleteStatusEvent(event: ParcelStatusEvent)
+
     @Query("DELETE FROM parcel_status_history")
     suspend fun clearStatusHistory()
 
