@@ -33,7 +33,9 @@ data class Delivery(
     val note: String = "",
     val photoUri: String? = null,
     val photoCapturedAt: Long? = null,
-    val deliveredTo: String? = null
+    val deliveredTo: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
 
 @Entity(tableName = "parcel_status_history", indices = [Index(value = ["parcelId"])])
@@ -138,7 +140,7 @@ interface ParcelDao {
     }
 }
 
-@Database(entities = [Delivery::class, ShiftRecord::class, ParcelStatusEvent::class], version = 9, exportSchema = false)
+@Database(entities = [Delivery::class, ShiftRecord::class, ParcelStatusEvent::class], version = 10, exportSchema = false)
 abstract class ParcelDatabase : RoomDatabase() {
     abstract fun parcelDao(): ParcelDao
 
@@ -209,6 +211,13 @@ abstract class ParcelDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : androidx.room.migration.Migration(9, 10) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE parcels ADD COLUMN latitude REAL")
+                database.execSQL("ALTER TABLE parcels ADD COLUMN longitude REAL")
+            }
+        }
+
         @Volatile private var INSTANCE: ParcelDatabase? = null
 
         fun get(context: Context): ParcelDatabase =
@@ -217,7 +226,7 @@ abstract class ParcelDatabase : RoomDatabase() {
                     context.applicationContext,
                     ParcelDatabase::class.java,
                     "postyar.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { INSTANCE = it }
             }
     }
 }
