@@ -785,6 +785,27 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 activeShiftId = activeShiftId,
                 deliveries = deliveries,
                 shiftHistory = shiftHistory,
+                latestStatusEvent = statusHistory.firstOrNull(),
+                latestStatusParcel = statusHistory.firstOrNull()?.let { event -> deliveries.firstOrNull { it.id == event.parcelId } },
+                onUndoLatestStatus = {
+                    val event = statusHistory.firstOrNull()
+                    val parcel = event?.let { latest -> deliveries.firstOrNull { it.id == latest.parcelId } }
+                    if (event != null && parcel != null && parcel.status == event.status) {
+                        scope.launch {
+                            val previous = parcelDao.getStatusEventsForParcel(parcel.id).firstOrNull { it.id != event.id }
+                            parcelDao.update(parcel.copy(
+                                status = previous?.status ?: "در انتظار تحویل",
+                                failureReason = previous?.reason,
+                                deliveredTo = previous?.deliveredTo,
+                                deliveredAt = if (previous?.status == "تحویل شد") previous.changedAt else null
+                            ))
+                            parcelDao.deleteStatusEvent(event)
+                            Toast.makeText(context, "آخرین تغییر وضعیت برگردانده شد", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        Toast.makeText(context, "امکان بازگردانی این تغییر وجود ندارد", Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onExportBackup = { backupLauncher.launch("postyar-backup-${System.currentTimeMillis()}.json") },
                 onExportCsv = { csvLauncher.launch("postyar-parcels-${System.currentTimeMillis()}.csv") },
                 onImportBackup = { restoreLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
@@ -1773,6 +1794,9 @@ private fun PerformanceScreen(
     activeShiftId: String?,
     deliveries: List<Delivery>,
     shiftHistory: List<ShiftRecord>,
+    latestStatusEvent: ParcelStatusEvent?,
+    latestStatusParcel: Delivery?,
+    onUndoLatestStatus: () -> Unit,
     onExportBackup: () -> Unit,
     onExportCsv: () -> Unit,
     onImportBackup: () -> Unit,
@@ -1824,6 +1848,18 @@ private fun PerformanceScreen(
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("گزارش دوره‌ای عملکرد", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PostNavy)
+                Text("بازگردانی آخرین تغییر وضعیت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PostNavy)
+                if (latestStatusEvent != null && latestStatusParcel != null && latestStatusParcel.status == latestStatusEvent.status) {
+                    Text("مرسوله: ${latestStatusParcel.trackingCode} — ${latestStatusParcel.recipient}")
+                    Text("آخرین وضعیت ثبت‌شده: ${latestStatusEvent.status}", color = MutedText)
+                    OutlinedButton(onClick = onUndoLatestStatus, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                        Text("بازگردانی آخرین تغییر")
+                    }
+                } else {
+                    Text("تغییر وضعیت قابل بازگردانی وجود ندارد.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                }
+                Surface(color = Color(0xFFE8ECF3), modifier = Modifier.fillMaxWidth().height(1.dp)) {}
+
                 OutlinedButton(
                     onClick = onExportBackup,
                     modifier = Modifier.fillMaxWidth(),
