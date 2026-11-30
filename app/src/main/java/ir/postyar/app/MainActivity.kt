@@ -362,6 +362,39 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
         }
     }
 
+    val csvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val parcels = withContext(Dispatchers.IO) { parcelDao.getAllParcels() }
+                    fun csvCell(value: String): String {
+                        val safe = if (value.startsWith("=") || value.startsWith("+") || value.startsWith("-") || value.startsWith("@")) "'$value" else value
+                        return "\"" + safe.replace("\"", "\"\"") + "\""
+                    }
+                    val headers = listOf("شناسه", "نام گیرنده", "کد رهگیری", "شماره تماس", "نشانی", "وضعیت", "علت عدم تحویل", "تحویل‌گیرنده", "زمان تحویل", "یادداشت", "شناسه مأموریت")
+                    val rows = parcels.map { item ->
+                        listOf(item.id.toString(), item.recipient, item.trackingCode, item.phone, item.address,
+                            item.status, item.failureReason.orEmpty(), item.deliveredTo.orEmpty(),
+                            item.deliveredAt?.let { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(it)) }.orEmpty(),
+                            item.note, item.shiftId.orEmpty())
+                    }
+                    val csvText = (listOf(headers) + rows).joinToString("\\r\\n") { row -> row.joinToString(",") { csvCell(it) } }
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { output ->
+                            output.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
+                            output.write(csvText.toByteArray(Charsets.UTF_8))
+                        } ?: error("Unable to open CSV destination")
+                    }
+                    Toast.makeText(context, "فایل CSV شامل ${parcels.size} مرسوله ذخیره شد", Toast.LENGTH_LONG).show()
+                }.onFailure {
+                    Toast.makeText(context, "خروجی CSV ذخیره نشد", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     if (!isLoggedIn) {
         LoginScreen(onLogin = { code ->
             context.getSharedPreferences("postyar_session", android.content.Context.MODE_PRIVATE)
@@ -633,6 +666,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 deliveries = deliveries,
                 shiftHistory = shiftHistory,
                 onExportBackup = { backupLauncher.launch("postyar-backup-${System.currentTimeMillis()}.json") },
+                onExportCsv = { csvLauncher.launch("postyar-parcels-${System.currentTimeMillis()}.csv") },
                 onImportBackup = { restoreLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
                 onShiftToggle = {
                     if (shiftStartedAt == null) {
@@ -1619,6 +1653,7 @@ private fun PerformanceScreen(
     deliveries: List<Delivery>,
     shiftHistory: List<ShiftRecord>,
     onExportBackup: () -> Unit,
+    onExportCsv: () -> Unit,
     onImportBackup: () -> Unit,
     onShiftToggle: () -> Unit
 ) {
@@ -1674,6 +1709,13 @@ private fun PerformanceScreen(
                     Icon(Icons.Outlined.Assignment, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("خروجی و نسخه پشتیبان اطلاعات")
+                }
+                OutlinedButton(
+                    onClick = onExportCsv,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("دریافت فهرست مرسوله‌ها (Excel / CSV)")
                 }
                 Text(
                     "شامل مرسولات، مأموریت‌ها و سوابق تغییر وضعیت است. فایل‌های عکس به‌صورت جداگانه منتقل نمی‌شوند.",
