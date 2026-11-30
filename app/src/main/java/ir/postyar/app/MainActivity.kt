@@ -115,6 +115,12 @@ private val MutedText = Color(0xFF68758A)
 private val SuccessGreen = Color(0xFF16845B)
 private val WarningOrange = Color(0xFFB96A16)
 
+private data class BackupSnapshot(
+    val parcels: List<Delivery>,
+    val shifts: List<ShiftRecord>,
+    val events: List<ParcelStatusEvent>
+)
+
 private val PostYarFontFamily = FontFamily(
     Font(R.font.vazirmatn_regular, FontWeight.Normal),
     Font(R.font.vazirmatn_bold, FontWeight.Bold)
@@ -217,6 +223,74 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
     var activeShiftId by remember { mutableStateOf(shiftPrefs.getString("shift_id", null)) }
     val shiftHistory by parcelDao.observeShiftHistory().collectAsState(initial = emptyList())
     val statusHistory by parcelDao.observeStatusHistory().collectAsState(initial = emptyList())
+
+    var pendingRestore by remember { mutableStateOf<BackupSnapshot?>(null) }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val jsonText = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: error("فایل قابل خواندن نیست")
+                    val root = JSONObject(jsonText)
+                    require(root.optString("format") == "postyar-backup") { "قالب فایل پشتیبان معتبر نیست" }
+                    require(root.optInt("version", -1) == 1) { "نسخه فایل پشتیبان پشتیبانی نمی‌شود" }
+                    val parcelArray = root.getJSONArray("parcels")
+                    val shiftArray = root.getJSONArray("shifts")
+                    val eventArray = root.getJSONArray("statusHistory")
+                    val restoredParcels = (0 until parcelArray.length()).map { index ->
+                        val item = parcelArray.getJSONObject(index)
+                        Delivery(
+                            id = item.getInt("id"),
+                            recipient = item.optString("recipient"),
+                            address = item.optString("address"),
+                            trackingCode = item.optString("trackingCode").trim(),
+                            phone = item.optString("phone"),
+                            status = item.optString("status", "در انتظار تحویل"),
+                            failureReason = item.optString("failureReason").takeUnless { item.isNull("failureReason") || it == "null" },
+                            shiftId = item.optString("shiftId").takeUnless { item.isNull("shiftId") || it == "null" },
+                            deliveredAt = if (item.isNull("deliveredAt")) null else item.getLong("deliveredAt"),
+                            note = item.optString("note"),
+                            photoUri = null,
+                            photoCapturedAt = null,
+                            deliveredTo = item.optString("deliveredTo").takeUnless { item.isNull("deliveredTo") || it == "null" }
+                        )
+                    }
+                    val normalizedCodes = restoredParcels.map { it.trackingCode.lowercase(java.util.Locale.ROOT) }
+                    require(restoredParcels.all { it.trackingCode.isNotBlank() }) { "یکی از مرسوله‌ها کد رهگیری ندارد" }
+                    require(normalizedCodes.distinct().size == normalizedCodes.size) { "کد رهگیری تکراری در فایل وجود دارد" }
+                    val restoredShifts = (0 until shiftArray.length()).map { index ->
+                        val item = shiftArray.getJSONObject(index)
+                        ShiftRecord(
+                            id = item.getString("id"),
+                            employeeCode = item.optString("employeeCode"),
+                            startedAt = item.getLong("startedAt"),
+                            endedAt = if (item.isNull("endedAt")) null else item.getLong("endedAt"),
+                            totalCount = item.optInt("totalCount"),
+                            deliveredCount = item.optInt("deliveredCount"),
+                            failedCount = item.optInt("failedCount"),
+                            pendingCount = item.optInt("pendingCount")
+                        )
+                    }
+                    val parcelIds = restoredParcels.map { it.id }.toSet()
+                    val restoredEvents = (0 until eventArray.length()).map { index ->
+                        val item = eventArray.getJSONObject(index)
+                        ParcelStatusEvent(
+                            id = item.optInt("id"),
+                            parcelId = item.getInt("parcelId"),
+                            status = item.getString("status"),
+                            reason = item.optString("reason").takeUnless { item.isNull("reason") || it == "null" },
+                            deliveredTo = item.optString("deliveredTo").takeUnless { item.isNull("deliveredTo") || it == "null" },
+                            changedAt = item.getLong("changedAt")
+                        )
+                    }
+                    require(restoredEvents.all { it.parcelId in parcelIds }) { "سوابق وضعیت به مرسوله ناموجود متصل هستند" }
+                    pendingRestore = BackupSnapshot(restoredParcels, restoredShifts, restoredEvents)
+                }.onFailure {
+                    Toast.makeText(context, it.message ?: "فایل پشتیبان معتبر نیست", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
 
     val backupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -405,6 +479,36 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
     val delivered = deliveries.count { it.status == "تحویل شد" }
     val failed = deliveries.count { it.status == "عدم تحویل" }
 
+    pendingRestore?.let { snapshot ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("تأیید بازیابی نسخه پشتیبان") },
+            text = {
+                Text("با ادامه، اطلاعات فعلی این دستگاه حذف و با ${snapshot.parcels.size} مرسوله، ${snapshot.shifts.size} مأموریت و ${snapshot.events.size} سابقه موجود در فایل جایگزین می‌شود. این عملیات قابل بازگشت نیست.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val data = snapshot
+                    pendingRestore = null
+                    scope.launch {
+                        runCatching {
+                            parcelDao.replaceAllData(data.parcels, data.shifts, data.events)
+                            shiftPrefs.edit().remove("started_at").remove("shift_id").apply()
+                            shiftStartedAt = null
+                            activeShiftId = null
+                            Toast.makeText(context, "اطلاعات با موفقیت بازیابی شد", Toast.LENGTH_LONG).show()
+                        }.onFailure {
+                            Toast.makeText(context, "بازیابی انجام نشد؛ اطلاعات قبلی حفظ شدند", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }) { Text("جایگزینی و بازیابی") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestore = null }) { Text("انصراف") }
+            }
+        )
+    }
+
     Scaffold(
         containerColor = PageBackground,
         topBar = {
@@ -529,6 +633,7 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
                 deliveries = deliveries,
                 shiftHistory = shiftHistory,
                 onExportBackup = { backupLauncher.launch("postyar-backup-${System.currentTimeMillis()}.json") },
+                onImportBackup = { restoreLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
                 onShiftToggle = {
                     if (shiftStartedAt == null) {
                         val started = System.currentTimeMillis()
@@ -1514,6 +1619,7 @@ private fun PerformanceScreen(
     deliveries: List<Delivery>,
     shiftHistory: List<ShiftRecord>,
     onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onShiftToggle: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1574,6 +1680,13 @@ private fun PerformanceScreen(
                     color = MutedText,
                     style = MaterialTheme.typography.bodySmall
                 )
+                OutlinedButton(
+                    onClick = onImportBackup,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("بازیابی اطلاعات از فایل پشتیبان")
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("روزانه", "هفتگی").forEach { period ->
                         FilterChip(selected = reportPeriod == period, onClick = { reportPeriod = period }, label = { Text(period) }, modifier = Modifier.weight(1f))
