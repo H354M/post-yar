@@ -1789,6 +1789,7 @@ private fun PerformanceScreen(
     val shiftFailed = shiftDeliveries.count { it.status == "عدم تحویل" }
     val shiftProgress = if (shiftDeliveries.isEmpty()) 0f else (shiftDelivered + shiftFailed).toFloat() / shiftDeliveries.size
     var selectedShiftRecord by remember { mutableStateOf<ShiftRecord?>(null) }
+    var showEndShiftConfirmation by remember { mutableStateOf(false) }
     var reportPeriod by remember { mutableStateOf("روزانه") }
     val reportCalendar = java.util.Calendar.getInstance()
     reportCalendar.timeInMillis = System.currentTimeMillis()
@@ -1934,7 +1935,10 @@ private fun PerformanceScreen(
                     }
                 }
                 Button(
-                    onClick = onShiftToggle,
+                    onClick = {
+                        if (shiftStartedAt == null) onShiftToggle()
+                        else showEndShiftConfirmation = true
+                    },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = if (shiftStartedAt == null) PostBlue else Color(0xFFB33D48))
@@ -2016,6 +2020,36 @@ private fun PerformanceScreen(
         }
         StatCard("باقی‌مانده برای توزیع", pending.toString(), Color(0xFFFFF1DB), WarningOrange, Modifier.fillMaxWidth())
         Text("این آمار از مرسولات ذخیره‌شده روی همین دستگاه محاسبه می‌شود و هنوز با سامانه مرکزی پست همگام‌سازی نمی‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+    }
+
+    if (showEndShiftConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showEndShiftConfirmation = false },
+            title = { Text("پایان مأموریت؟", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("قبل از بستن مأموریت، خلاصه مرسوله‌های تخصیص‌یافته را بررسی کنید.")
+                    Text("کل مرسوله‌ها: ${shiftDeliveries.size}")
+                    Text("تحویل موفق: ${shiftDelivered}", color = SuccessGreen)
+                    Text("عدم تحویل: ${shiftFailed}", color = Color(0xFFB33D48))
+                    Text("باقی‌مانده: ${shiftPending}", color = WarningOrange, fontWeight = FontWeight.Bold)
+                    if (shiftPending > 0) {
+                        Text("توجه: هنوز ${shiftPending} مرسوله تعیین‌تکلیف نشده است. با تأیید، مأموریت بسته می‌شود و این موارد در گزارش باقی‌مانده ثبت خواهند شد.", color = WarningOrange)
+                    } else {
+                        Text("همه مرسوله‌های این مأموریت تعیین‌تکلیف شده‌اند.", color = SuccessGreen)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showEndShiftConfirmation = false
+                    onShiftToggle()
+                }) { Text("تأیید و پایان مأموریت") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEndShiftConfirmation = false }) { Text("بازگشت") }
+            }
+        )
     }
 
     selectedShiftRecord?.let { record ->
