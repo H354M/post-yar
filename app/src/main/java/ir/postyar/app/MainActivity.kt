@@ -1498,7 +1498,7 @@ private fun ParcelScreen(
                     Text(routeOptimizationMessage ?: "ترتیب توقف‌ها دستی است و هنوز بهینه‌سازی نشده است.")
                     Text("بعد از ثبت تحویل یا عدم تحویل هر توقف، مسیر مقصدهای باقی‌مانده از موقعیت جدید دوباره محاسبه می‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     if (optimizedStops.isNotEmpty()) Text(routeOptimizationMessage?.substringAfter("مسافت مستقیم تخمینی: ")?.takeIf { it.isNotBlank() }?.let { "مسافت مستقیم تخمینی: $it" } ?: "برآورد مسافت انجام شد", color = PostBlue, fontWeight = FontWeight.SemiBold)
-                    if (optimizedStops.isNotEmpty()) Text("این ترتیب با فاصله مستقیم از موقعیت فعلی محاسبه شده؛ زمان رانندگی، ترافیک و یک‌طرفه بودن خیابان‌ها در این نسخه لحاظ نمی‌شود.", color = WarningOrange, style = MaterialTheme.typography.bodySmall)
+                    if (optimizedStops.isNotEmpty()) Text("مسیریابی جاده‌ای به‌صورت خودکار انجام می‌شود؛ در صورت قطع سرویس، برنامه از روش جایگزین استفاده می‌کند. ترافیک زنده در این برآورد لحاظ نمی‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     Text("در هر بار حداکثر ۱۰ مقصد اول به نقشه ارسال می‌شود؛ بقیه مقصدها در فهرست مرتب‌شده باقی می‌مانند.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     Text("مسیر انتخاب‌شده: ${chosenStops.size} توقف", color = PostBlue, fontWeight = FontWeight.SemiBold)
                     chosenStops.forEachIndexed { index, stop ->
@@ -1527,6 +1527,8 @@ private fun ParcelScreen(
             }
         )
     }
+
+    
 
     if (showAddDialog) {
         AddParcelDialog(

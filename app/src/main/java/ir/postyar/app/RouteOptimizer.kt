@@ -15,6 +15,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.coroutines.resume
 
 data class RouteOptimizationResult(
@@ -62,28 +66,153 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
         "مختصات کمتر از دو آدرس پیدا شد. آدرس‌ها را کامل‌تر کنید و دوباره تلاش کنید."
     }
 
-    val originalDistance = routeDistance(origin.latitude, origin.longitude, resolved)
-    val ordered = optimizeOpenRoute(origin.latitude, origin.longitude, resolved)
-    val optimizedDistance = routeDistance(origin.latitude, origin.longitude, ordered)
-    val savedMeters = (originalDistance - optimizedDistance).coerceAtLeast(0.0)
-    val distanceSummary = buildString {
-        append("مسافت مستقیم تخمینی: ")
-        append(formatDistance(optimizedDistance))
-        if (savedMeters >= 100.0) {
-            append("  •  کاهش نسبت به ترتیب انتخاب: ")
-            append(formatDistance(savedMeters))
-        }
+    // Road routing is automatic and requires no account or API key. If the public
+    // routing endpoint is unavailable, the existing offline-friendly heuristic remains available.
+    val roadMatrix = runCatching {
+        fetchRoadMatrix(origin.latitude, origin.longitude, resolved)
+    }.getOrNull()
+    val ordered: List<RoutePoint>
+    val distanceSummary: String
+    if (roadMatrix != null) {
+        val order = optimizeRoadMatrix(roadMatrix.durations, resolved.size)
+        ordered = order.map { resolved[it] }
+        val totalDistance = matrixRouteCost(roadMatrix.distances, order)
+        val totalDuration = matrixRouteCost(roadMatrix.durations, order)
+        distanceSummary = "مسافت جاده‌ای: ${formatDistance(totalDistance)}  •  زمان تقریبی رانندگی: ${formatDuration(totalDuration)}"
+    } else {
+        ordered = optimizeOpenRoute(origin.latitude, origin.longitude, resolved)
+        val optimizedDistance = routeDistance(origin.latitude, origin.longitude, ordered)
+        distanceSummary = "مسافت مستقیم تخمینی: ${formatDistance(optimizedDistance)}"
     }
     val note = buildString {
         append("از موقعیت فعلی شما، ")
         append(ordered.size)
         append(" مقصد مرتب شد.")
         if (failed > 0) append(" مختصات ").append(failed).append(" مرسوله پیدا نشد؛ این مرسوله‌ها در مسیر پیشنهادی قرار نگرفتند.")
-        append(" مسیر با الگوریتم نزدیک‌ترین همسایه و بهبود جابه‌جایی توقف‌ها محاسبه شده است.")
+        if (roadMatrix != null) {
+            append(" ترتیب با ماتریس زمان و مسافت شبکه خیابان‌ها و الگوریتم بهینه‌سازی توقف‌ها محاسبه شد.")
+        } else {
+            append(" سرویس مسیر‌یابی جاده‌ای موقتاً در دسترس نبود؛ ترتیب با فاصله مستقیم تخمین زده شد و می‌توانید دوباره تلاش کنید.")
+        }
         append(" ")
         append(distanceSummary)
     }
     return RouteOptimizationResult(ordered.map { it.delivery }, updated, note, distanceSummary)
+}
+
+private data class RoadMatrix(val distances: Array<DoubleArray>, val durations: Array<DoubleArray>)
+
+private suspend fun fetchRoadMatrix(
+    startLat: Double,
+    startLon: Double,
+    stops: List<RoutePoint>
+): RoadMatrix = withContext(Dispatchers.IO) {
+    // OSRM Table accepts up to 100 coordinates on the public demo instance;
+    // Post-Yar commonly optimizes batches of around 30 parcels.
+    require(stops.size <= 99) { "برای بیش از ۹۹ مقصد، مسیر در چند مرحله محاسبه می‌شود." }
+    val coordinates = buildList {
+        add("$startLon,$startLat")
+        stops.forEach { add("${it.longitude},${it.latitude}") }
+    }.joinToString(";")
+    val endpoint = "https://router.project-osrm.org/table/v1/driving/$coordinates?annotations=distance,duration"
+    val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 10000
+        readTimeout = 25000
+        setRequestProperty("Accept", "application/json")
+        setRequestProperty("User-Agent", "PostYar-Android")
+    }
+    try {
+        val code = connection.responseCode
+        val responseText = (if (code in 200..299) connection.inputStream else connection.errorStream)
+            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) error("سرویس مسیر‌یابی پاسخ نداد (کد $code).")
+        val json = JSONObject(responseText)
+        require(json.optString("code") == "Ok") {
+            json.optString("message").ifBlank { "برای بعضی از مقصدها مسیر جاده‌ای پیدا نشد." }
+        }
+        fun readMatrix(name: String): Array<DoubleArray> {
+            val rows = json.getJSONArray(name)
+            return Array(rows.length()) { row ->
+                val values = rows.getJSONArray(row)
+                DoubleArray(values.length()) { col ->
+                    val value = values.optDouble(col, Double.NaN)
+                    require(value.isFinite() && value >= 0.0) { "برای یکی از مقصدها مسیر جاده‌ای پیدا نشد." }
+                    value
+                }
+            }
+        }
+        val distances = readMatrix("distances")
+        val durations = readMatrix("durations")
+        val expectedSize = stops.size + 1
+        require(distances.size == expectedSize && durations.size == expectedSize &&
+            distances.all { it.size == expectedSize } && durations.all { it.size == expectedSize }) {
+            "پاسخ ماتریس مسیر ناقص است."
+        }
+        RoadMatrix(distances, durations)
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private fun optimizeRoadMatrix(costs: Array<DoubleArray>, stopCount: Int): List<Int> {
+    val remaining = (0 until stopCount).toMutableList()
+    val route = mutableListOf<Int>()
+    var current = 0
+    while (remaining.isNotEmpty()) {
+        val next = remaining.minBy { costs[current][it + 1] }
+        route.add(next)
+        remaining.remove(next)
+        current = next + 1
+    }
+    var improved = true
+    var passes = 0
+    while (improved && passes++ < 35) {
+        improved = false
+        outer@ for (i in 0 until route.size - 1) {
+            for (k in i + 1 until route.size) {
+                val candidate = route.toMutableList().apply { subList(i, k + 1).reverse() }
+                if (matrixRouteCost(costs, candidate) + 0.01 < matrixRouteCost(costs, route)) {
+                    route.clear()
+                    route.addAll(candidate)
+                    improved = true
+                    break@outer
+                }
+            }
+        }
+        if (improved) continue
+        outer@ for (from in route.indices) {
+            val candidate = route.toMutableList()
+            val stop = candidate.removeAt(from)
+            for (to in 0..candidate.size) {
+                val moved = candidate.toMutableList().apply { add(to, stop) }
+                if (matrixRouteCost(costs, moved) + 0.01 < matrixRouteCost(costs, route)) {
+                    route.clear()
+                    route.addAll(moved)
+                    improved = true
+                    break@outer
+                }
+            }
+        }
+    }
+    return route
+}
+
+private fun matrixRouteCost(costs: Array<DoubleArray>, order: List<Int>): Double {
+    var total = 0.0
+    var previous = 0
+    order.forEach { stop ->
+        total += costs[previous][stop + 1]
+        previous = stop + 1
+    }
+    return total
+}
+
+private fun formatDuration(seconds: Double): String {
+    val minutes = (seconds / 60.0).toInt().coerceAtLeast(0)
+    val hours = minutes / 60
+    val remaining = minutes % 60
+    return if (hours > 0) "$hours ساعت و $remaining دقیقه" else "$minutes دقیقه"
 }
 
 private fun optimizeOpenRoute(startLat: Double, startLon: Double, points: List<RoutePoint>): List<RoutePoint> {
