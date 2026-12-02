@@ -1501,14 +1501,53 @@ private fun ParcelScreen(
                     if (optimizedStops.isNotEmpty()) Text("مسیریابی جاده‌ای به‌صورت خودکار انجام می‌شود؛ در صورت قطع سرویس، برنامه از روش جایگزین استفاده می‌کند. ترافیک زنده در این برآورد لحاظ نمی‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     Text("برای جلوگیری از محدودیت برنامه‌های نقشه، هر توقف جداگانه باز می‌شود. بعد از پایان هر تحویل، توقف بعدی را از همین فهرست انتخاب کنید.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     Text("مسیر انتخاب‌شده: ${chosenStops.size} توقف", color = PostBlue, fontWeight = FontWeight.SemiBold)
-                    chosenStops.forEachIndexed { index, stop ->
-                        Row(
+                    chosenStops.firstOrNull()?.let { nextStop ->
+                        Card(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF0FF))
                         ) {
-                            Text("${index + 1}. ${stop.recipient}", modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            TextButton(onClick = { onNavigate(stop) }) { Text("مسیریابی توقف") }
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("توقف بعدی شما", color = PostBlue, fontWeight = FontWeight.Bold)
+                                Text(nextStop.recipient.ifBlank { "گیرنده مشخص نشده" }, fontWeight = FontWeight.Bold)
+                                Text(nextStop.address.ifBlank { "نشانی ثبت نشده" }, color = MutedText, style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    onClick = { onNavigate(nextStop) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) { Text("مسیریابی به توقف بعدی") }
+                            }
+                        }
+                    }
+                    chosenStops.forEachIndexed { index, stop ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = if (index == 0) Color(0xFFF7F9FF) else Color(0xFFF5F6FA))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (index == 0) PostBlue else Color(0xFFE1E6F0),
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("${index + 1}", color = if (index == 0) Color.White else PostNavy, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(stop.recipient.ifBlank { "گیرنده نامشخص" }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stop.address.ifBlank { "نشانی ثبت نشده" }, color = MutedText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                TextButton(onClick = { onNavigate(stop) }) { Text("مسیریابی") }
+                            }
                         }
                     }
                 }
