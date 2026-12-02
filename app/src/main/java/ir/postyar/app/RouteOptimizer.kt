@@ -41,7 +41,7 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
     val unresolved = mutableListOf<Delivery>()
     for (parcel in stops) {
         val point = if (isValidCoordinate(parcel.latitude, parcel.longitude)) {
-            RoutePoint(parcel, parcel.latitude, parcel.longitude)
+            RoutePoint(parcel, parcel.latitude!!, parcel.longitude!!)
         } else {
             val coordinates = parcel.address.trim().takeIf { it.isNotBlank() }?.let { address ->
                 withContext(Dispatchers.IO) {
