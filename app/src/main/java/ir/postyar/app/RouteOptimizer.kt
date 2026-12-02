@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Geocoder
+import android.location.Address
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -15,6 +16,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.Locale
 import java.net.HttpURLConnection
 import java.net.URL
@@ -36,34 +42,36 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
     require(stops.size >= 2) { "حداقل دو مرسوله برای بهینه‌سازی لازم است" }
     require(stops.size <= 99) { "حداکثر ۹۹ مرسوله در هر نوبت قابل مسیریابی است." }
     val origin = getFreshLocation(context) ?: error("موقعیت فعلی دریافت نشد؛ GPS و اینترنت را بررسی کنید")
-    val geocoder = Geocoder(context, Locale("fa", "IR"))
     val resolved = mutableListOf<RoutePoint>()
     val updated = mutableListOf<Delivery>()
     val unresolved = mutableListOf<Delivery>()
-    for (parcel in stops) {
-        val point = if (isValidCoordinate(parcel.latitude, parcel.longitude)) {
-            RoutePoint(parcel, parcel.latitude!!, parcel.longitude!!)
-        } else {
-            val coordinates = parcel.address.trim().takeIf { it.isNotBlank() }?.let { address ->
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        @Suppress("DEPRECATION")
-                        geocoder.getFromLocationName(address, 1)?.firstOrNull()?.let {
-                            it.latitude to it.longitude
-                        }
-                    }.getOrNull()
+    // Resolve missing coordinates concurrently, but keep a small bound to avoid
+    // overwhelming the device's geocoder service when a route has 99 parcels.
+    val geocodeSlots = Semaphore(4)
+    val coordinates = coroutineScope {
+        stops.map { parcel ->
+            async {
+                if (isValidCoordinate(parcel.latitude, parcel.longitude)) {
+                    parcel.latitude!! to parcel.longitude!!
+                } else {
+                    val address = parcel.address.trim()
+                    if (address.isBlank()) null
+                    else geocodeSlots.withPermit { geocodeAddress(context, address) }
                 }
-            }?.takeIf { isValidCoordinate(it.first, it.second) }
-            if (coordinates == null) {
-                unresolved.add(parcel)
-                null
-            } else {
-                val saved = parcel.copy(latitude = coordinates.first, longitude = coordinates.second)
-                updated.add(saved)
-                RoutePoint(saved, coordinates.first, coordinates.second)
             }
+        }.awaitAll()
+    }
+    stops.forEachIndexed { index, parcel ->
+        val pointCoordinates = coordinates[index]
+        if (pointCoordinates == null || !isValidCoordinate(pointCoordinates.first, pointCoordinates.second)) {
+            unresolved.add(parcel)
+        } else if (isValidCoordinate(parcel.latitude, parcel.longitude)) {
+            resolved.add(RoutePoint(parcel, pointCoordinates.first, pointCoordinates.second))
+        } else {
+            val saved = parcel.copy(latitude = pointCoordinates.first, longitude = pointCoordinates.second)
+            updated.add(saved)
+            resolved.add(RoutePoint(saved, pointCoordinates.first, pointCoordinates.second))
         }
-        if (point != null) resolved.add(point)
     }
     require(resolved.size >= 2) {
         "مختصات کمتر از دو آدرس پیدا شد. آدرس‌ها را کامل‌تر کنید و دوباره تلاش کنید."
@@ -103,6 +111,62 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
         append(distanceSummary)
     }
     return RouteOptimizationResult(ordered.map { it.delivery }, updated, unresolved, note, distanceSummary)
+}
+
+
+/**
+ * Persistent address geocoding cache avoids repeating lookups for the same
+ * normalized address on later route calculations. Android 13+ uses the async
+ * Geocoder API; older supported versions use the blocking API on Dispatchers.IO.
+ */
+private suspend fun geocodeAddress(context: Context, address: String): Pair<Double, Double>? {
+    val normalized = address.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+    if (normalized.isBlank()) return null
+    val preferences = context.applicationContext.getSharedPreferences("postyar_geocode_cache", Context.MODE_PRIVATE)
+    val cacheKey = "address:$normalized"
+    preferences.getString(cacheKey, null)?.split(",")?.takeIf { it.size == 2 }?.let { values ->
+        val latitude = values[0].toDoubleOrNull()
+        val longitude = values[1].toDoubleOrNull()
+        if (isValidCoordinate(latitude, longitude)) return latitude!! to longitude!!
+    }
+
+    val result = withTimeoutOrNull(12_000L) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            suspendCancellableCoroutine<Pair<Double, Double>?> { continuation ->
+                val geocoder = Geocoder(context.applicationContext, Locale("fa", "IR"))
+                try {
+                    geocoder.getFromLocationName(address, 1, object : Geocoder.GeocodeListener {
+                        override fun onGeocode(addresses: MutableList<Address>) {
+                            val location = addresses.firstOrNull()
+                            val coordinates = location?.let { it.latitude to it.longitude }
+                            if (continuation.isActive) continuation.resume(coordinates)
+                        }
+
+                        override fun onError(errorMessage: String?) {
+                            if (continuation.isActive) continuation.resume(null)
+                        }
+                    })
+                } catch (_: Exception) {
+                    if (continuation.isActive) continuation.resume(null)
+                }
+            }
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val geocoder = Geocoder(context.applicationContext, Locale("fa", "IR"))
+                    @Suppress("DEPRECATION")
+                    geocoder.getFromLocationName(address, 1)?.firstOrNull()?.let {
+                        it.latitude to it.longitude
+                    }
+                }.getOrNull()
+            }
+        }
+    }?.takeIf { isValidCoordinate(it.first, it.second) }
+
+    if (result != null) {
+        preferences.edit().putString(cacheKey, "${result.first},${result.second}").apply()
+    }
+    return result
 }
 
 private data class RoadMatrix(val distances: Array<DoubleArray>, val durations: Array<DoubleArray>)
