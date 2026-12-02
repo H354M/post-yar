@@ -40,7 +40,7 @@ internal data class RoutePoint(val delivery: Delivery, val latitude: Double, val
 
 suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): RouteOptimizationResult {
     require(stops.size >= 2) { "حداقل دو مرسوله برای بهینه‌سازی لازم است" }
-    require(stops.size <= 99) { "حداکثر ۹۹ مرسوله در هر نوبت قابل مسیریابی است." }
+    require(isValidRouteStopCount(stops.size)) { "حداکثر ۹۹ مرسوله در هر نوبت قابل مسیریابی است." }
     val origin = getFreshLocation(context) ?: error("موقعیت فعلی دریافت نشد؛ GPS و اینترنت را بررسی کنید")
     val resolved = mutableListOf<RoutePoint>()
     val updated = mutableListOf<Delivery>()
@@ -120,15 +120,9 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
  * Geocoder API; older supported versions use the blocking API on Dispatchers.IO.
  */
 private suspend fun geocodeAddress(context: Context, address: String): Pair<Double, Double>? {
-    val normalized = address.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
-    if (normalized.isBlank()) return null
+    val cacheKey = geocodeCacheKey(address) ?: return null
     val preferences = context.applicationContext.getSharedPreferences("postyar_geocode_cache", Context.MODE_PRIVATE)
-    val cacheKey = "address:$normalized"
-    preferences.getString(cacheKey, null)?.split(",")?.takeIf { it.size == 2 }?.let { values ->
-        val latitude = values[0].toDoubleOrNull()
-        val longitude = values[1].toDoubleOrNull()
-        if (isValidCoordinate(latitude, longitude)) return latitude!! to longitude!!
-    }
+    parseCachedCoordinate(preferences.getString(cacheKey, null))?.let { return it }
 
     val result = withTimeoutOrNull(12_000L) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -170,6 +164,20 @@ private suspend fun geocodeAddress(context: Context, address: String): Pair<Doub
 }
 
 private data class RoadMatrix(val distances: Array<DoubleArray>, val durations: Array<DoubleArray>)
+
+internal fun isValidRouteStopCount(count: Int): Boolean = count in 1..99
+
+internal fun geocodeCacheKey(address: String): String? {
+    val normalized = address.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+    return normalized.takeIf { it.isNotBlank() }?.let { "address:$it" }
+}
+
+internal fun parseCachedCoordinate(value: String?): Pair<Double, Double>? {
+    val parts = value?.split(",")?.takeIf { it.size == 2 } ?: return null
+    val latitude = parts[0].toDoubleOrNull()
+    val longitude = parts[1].toDoubleOrNull()
+    return if (isValidCoordinate(latitude, longitude)) latitude!! to longitude!! else null
+}
 
 internal fun isValidCoordinate(latitude: Double?, longitude: Double?): Boolean =
     latitude != null && longitude != null &&
