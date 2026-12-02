@@ -1233,6 +1233,10 @@ private fun ParcelScreen(
             Toast.makeText(context, "برای بهینه‌سازی حداقل دو مرسوله انتخاب کنید", Toast.LENGTH_SHORT).show()
             return
         }
+        if (selected.size > 99) {
+            Toast.makeText(context, "حداکثر ۹۹ مرسوله را برای هر مسیر انتخاب کنید", Toast.LENGTH_LONG).show()
+            return
+        }
         isOptimizingRoute = true
         routeOptimizationMessage = null
         unresolvedRouteDeliveries = emptyList()
