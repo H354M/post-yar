@@ -34,6 +34,7 @@ internal data class RoutePoint(val delivery: Delivery, val latitude: Double, val
 
 suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): RouteOptimizationResult {
     require(stops.size >= 2) { "حداقل دو مرسوله برای بهینه‌سازی لازم است" }
+    require(stops.size <= 99) { "حداکثر ۹۹ مرسوله در هر نوبت قابل مسیریابی است." }
     val origin = getFreshLocation(context) ?: error("موقعیت فعلی دریافت نشد؛ GPS و اینترنت را بررسی کنید")
     val geocoder = Geocoder(context, Locale("fa", "IR"))
     val resolved = mutableListOf<RoutePoint>()
@@ -116,9 +117,7 @@ private suspend fun fetchRoadMatrix(
     startLon: Double,
     stops: List<RoutePoint>
 ): RoadMatrix = withContext(Dispatchers.IO) {
-    // OSRM Table accepts up to 100 coordinates on the public demo instance;
-    // Post-Yar commonly optimizes batches of around 30 parcels.
-    require(stops.size <= 99) { "برای بیش از ۹۹ مقصد، مسیر در چند مرحله محاسبه می‌شود." }
+    // One origin plus at most 99 delivery destinations fits OSRM Table limits.
     val coordinates = buildList {
         add("$startLon,$startLat")
         stops.forEach { add("${it.longitude},${it.latitude}") }
