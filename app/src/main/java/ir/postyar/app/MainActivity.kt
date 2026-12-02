@@ -1205,6 +1205,7 @@ private fun ParcelScreen(
     var optimizedStops by remember { mutableStateOf<List<Delivery>>(emptyList()) }
     var isOptimizingRoute by remember { mutableStateOf(false) }
     var routeOptimizationMessage by remember { mutableStateOf<String?>(null) }
+    var lastObservedStatuses by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var sortMode by remember { mutableStateOf("جدیدترین") }
     LaunchedEffect(deliveries) {
         val validPendingIds = deliveries.filter {
@@ -1215,8 +1216,8 @@ private fun ParcelScreen(
         }.map { it.id }.toSet()
         selectedParcelIds = selectedParcelIds.filter { it in validPendingIds }
     }
-    suspend fun runRouteOptimization() {
-        val selected = selectedParcelIds.mapNotNull { id -> deliveries.find { it.id == id && it.status == "در انتظار تحویل" } }
+    suspend fun runRouteOptimization(parcelIds: List<Int> = selectedParcelIds) {
+        val selected = parcelIds.mapNotNull { id -> deliveries.find { it.id == id && it.status == "در انتظار تحویل" } }
         if (selected.size < 2) {
             Toast.makeText(context, "برای بهینه‌سازی حداقل دو مرسوله انتخاب کنید", Toast.LENGTH_SHORT).show()
             return
@@ -1234,6 +1235,35 @@ private fun ParcelScreen(
         } finally {
             isOptimizingRoute = false
         }
+    }
+
+    LaunchedEffect(deliveries, optimizedStops) {
+        val previousStatuses = lastObservedStatuses
+        val newlyResolvedStops = optimizedStops.filter { stop ->
+            previousStatuses[stop.id] == "در انتظار تحویل" &&
+                deliveries.firstOrNull { it.id == stop.id }?.status?.let { it != "در انتظار تحویل" } == true
+        }
+        if (newlyResolvedStops.isNotEmpty()) {
+            val remainingStops = optimizedStops.mapNotNull { routeStop ->
+                deliveries.firstOrNull { it.id == routeStop.id && it.status == "در انتظار تحویل" }
+            }
+            selectedParcelIds = remainingStops.map { it.id }
+            optimizedStops = remainingStops
+            showMultiRouteOptions = true
+            when {
+                remainingStops.size >= 2 -> {
+                    routeOptimizationMessage = "یک توقف تعیین‌تکلیف شد؛ مسیر باقی‌مانده از موقعیت فعلی دوباره محاسبه می‌شود…"
+                    routeScope.launch { runRouteOptimization(remainingStops.map { it.id }) }
+                }
+                remainingStops.size == 1 -> {
+                    routeOptimizationMessage = "یک مقصد از مسیر باقی مانده است؛ می‌توانید مسیریابی همان مقصد را اجرا کنید."
+                }
+                else -> {
+                    routeOptimizationMessage = "تمام توقف‌های این مسیر تعیین‌تکلیف شده‌اند."
+                }
+            }
+        }
+        lastObservedStatuses = deliveries.associate { it.id to it.status }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -1466,6 +1496,7 @@ private fun ParcelScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(routeOptimizationMessage ?: "ترتیب توقف‌ها دستی است و هنوز بهینه‌سازی نشده است.")
+                    Text("بعد از ثبت تحویل یا عدم تحویل هر توقف، مسیر مقصدهای باقی‌مانده از موقعیت جدید دوباره محاسبه می‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     if (optimizedStops.isNotEmpty()) Text(routeOptimizationMessage?.substringAfter("مسافت مستقیم تخمینی: ")?.takeIf { it.isNotBlank() }?.let { "مسافت مستقیم تخمینی: $it" } ?: "برآورد مسافت انجام شد", color = PostBlue, fontWeight = FontWeight.SemiBold)
                     if (optimizedStops.isNotEmpty()) Text("این ترتیب با فاصله مستقیم از موقعیت فعلی محاسبه شده؛ زمان رانندگی، ترافیک و یک‌طرفه بودن خیابان‌ها در این نسخه لحاظ نمی‌شود.", color = WarningOrange, style = MaterialTheme.typography.bodySmall)
                     Text("در هر بار حداکثر ۱۰ مقصد اول به نقشه ارسال می‌شود؛ بقیه مقصدها در فهرست مرتب‌شده باقی می‌مانند.", color = MutedText, style = MaterialTheme.typography.bodySmall)
