@@ -1232,7 +1232,6 @@ private fun ParcelScreen(
             Toast.makeText(context, "برای بهینه‌سازی حداقل دو مرسوله انتخاب کنید", Toast.LENGTH_SHORT).show()
             return
         }
-        if (optimizedStops.isEmpty() || routeInitialStopCount < selected.size) routeInitialStopCount = selected.size
         isOptimizingRoute = true
         routeOptimizationMessage = null
         try {
@@ -1445,6 +1444,7 @@ private fun ParcelScreen(
                         }
                     Button(
                         onClick = {
+                            routeInitialStopCount = selectedParcelIds.size
                             val fine = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
                             val coarse = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
                             if (fine || coarse) routeScope.launch { runRouteOptimization() }
