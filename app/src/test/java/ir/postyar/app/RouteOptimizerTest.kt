@@ -73,6 +73,32 @@ class RouteOptimizerTest {
         assertEquals(0.0, distanceMeters(35.0, 51.0, 35.0, 51.0), 0.0)
     }
 
+
+    @Test
+    fun routeStopLimitAcceptsNinetyNineAndRejectsOneHundred() {
+        assertTrue(isValidRouteStopCount(1))
+        assertTrue(isValidRouteStopCount(99))
+        assertFalse(isValidRouteStopCount(100))
+        assertFalse(isValidRouteStopCount(0))
+    }
+
+    @Test
+    fun geocodeCacheKeyNormalizesWhitespaceAndCase() {
+        assertEquals("address:خیابان آزادی تهران", geocodeCacheKey("  خیابان   آزادی تهران "))
+        assertEquals(geocodeCacheKey("Tehran Main Street"), geocodeCacheKey("  TEHRAN   MAIN STREET "))
+        assertEquals(null, geocodeCacheKey("   "))
+    }
+
+    @Test
+    fun cachedCoordinateParserAcceptsOnlyValidCoordinatePairs() {
+        assertEquals(35.7 to 51.4, parseCachedCoordinate("35.7,51.4"))
+        assertEquals(null, parseCachedCoordinate(null))
+        assertEquals(null, parseCachedCoordinate("35.7"))
+        assertEquals(null, parseCachedCoordinate("91,51"))
+        assertEquals(null, parseCachedCoordinate("NaN,51"))
+        assertEquals(null, parseCachedCoordinate("35.7,Infinity"))
+    }
+
     private fun point(id: Int, latitude: Double, longitude: Double) = RoutePoint(
         Delivery(
             id = id,
