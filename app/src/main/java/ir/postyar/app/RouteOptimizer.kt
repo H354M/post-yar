@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.net.HttpURLConnection
 import java.net.URL
@@ -311,43 +312,74 @@ private suspend fun getFreshLocation(context: Context): Location? {
     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     if (!fine && !coarse) return null
+
     val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     val providers = buildList {
-        if (fine && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) add(LocationManager.GPS_PROVIDER)
-        if (manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) add(LocationManager.NETWORK_PROVIDER)
+        if (fine && runCatching { manager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {
+            add(LocationManager.GPS_PROVIDER)
+        }
+        if (runCatching { manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false)) {
+            add(LocationManager.NETWORK_PROVIDER)
+        }
     }
+    if (providers.isEmpty()) return null
+
+    fun cachedLocation(maxAgeMillis: Long): Location? =
+        providers.asSequence().mapNotNull { provider ->
+            @Suppress("MissingPermission")
+            runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+        }.filter { location ->
+            val age = System.currentTimeMillis() - location.time
+            age in 0..maxAgeMillis && location.latitude in -90.0..90.0 &&
+                location.longitude in -180.0..180.0
+        }.maxByOrNull { it.time }
+
+    // A recent cached fix is faster and works when the device is temporarily offline.
+    cachedLocation(2 * 60 * 1000L)?.let { return it }
+
     for (provider in providers) {
-        val location = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            suspendCancellableCoroutine<Location?> { continuation ->
-                val cancellation = CancellationSignal()
-                continuation.invokeOnCancellation { cancellation.cancel() }
-                manager.getCurrentLocation(provider, cancellation, context.mainExecutor, { result ->
-                    if (continuation.isActive) continuation.resume(result)
-                })
-            }
-        } else {
-            suspendCancellableCoroutine<Location?> { continuation ->
-                val listener = object : LocationListener {
-                    override fun onLocationChanged(location: Location) {
-                        if (continuation.isActive) continuation.resume(location)
-                        manager.removeUpdates(this)
+        val location = withTimeoutOrNull(12_000L) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    suspendCancellableCoroutine<Location?> { continuation ->
+                        val cancellation = CancellationSignal()
+                        continuation.invokeOnCancellation { cancellation.cancel() }
+                        try {
+                            manager.getCurrentLocation(provider, cancellation, context.mainExecutor) { result ->
+                                if (continuation.isActive) continuation.resume(result)
+                            }
+                        } catch (security: SecurityException) {
+                            if (continuation.isActive) continuation.resume(null)
+                        }
                     }
-                    @Deprecated("Deprecated in Android")
-                    override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
-                    override fun onProviderEnabled(provider: String) {}
-                    override fun onProviderDisabled(provider: String) {}
+                } else {
+                    suspendCancellableCoroutine<Location?> { continuation ->
+                        val listener = object : LocationListener {
+                            override fun onLocationChanged(location: Location) {
+                                if (continuation.isActive) continuation.resume(location)
+                                manager.removeUpdates(this)
+                            }
+                            @Deprecated("Deprecated in Android")
+                            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+                            override fun onProviderEnabled(provider: String) {}
+                            override fun onProviderDisabled(provider: String) {}
+                        }
+                        continuation.invokeOnCancellation { manager.removeUpdates(listener) }
+                        try {
+                            @Suppress("DEPRECATION")
+                            manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+                        } catch (security: SecurityException) {
+                            if (continuation.isActive) continuation.resume(null)
+                        }
+                    }
                 }
-                continuation.invokeOnCancellation { manager.removeUpdates(listener) }
-                @Suppress("DEPRECATION")
-                manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-            }
+            }.getOrNull()
         }
-        if (location != null) return location
+        if (location != null && location.latitude in -90.0..90.0 &&
+            location.longitude in -180.0..180.0
+        ) return location
     }
-    return providers.firstNotNullOfOrNull { provider ->
-        @Suppress("MissingPermission")
-        runCatching { manager.getLastKnownLocation(provider) }.getOrNull()?.takeIf {
-            System.currentTimeMillis() - it.time <= 5 * 60 * 1000L
-        }
-    }
+
+    // Permit a slightly older fix as a last resort, but never wait indefinitely for GPS.
+    return cachedLocation(10 * 60 * 1000L)
 }
