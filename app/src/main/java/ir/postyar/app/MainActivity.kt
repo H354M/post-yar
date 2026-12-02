@@ -1205,6 +1205,8 @@ private fun ParcelScreen(
     var optimizedStops by remember { mutableStateOf<List<Delivery>>(emptyList()) }
     var isOptimizingRoute by remember { mutableStateOf(false) }
     var routeOptimizationMessage by remember { mutableStateOf<String?>(null) }
+    var orsApiKey by remember { mutableStateOf(context.getSharedPreferences("postyar_routing", android.content.Context.MODE_PRIVATE).getString("ors_api_key", "").orEmpty()) }
+    var showRoutingKeyDialog by remember { mutableStateOf(false) }
     var lastObservedStatuses by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var sortMode by remember { mutableStateOf("جدیدترین") }
     LaunchedEffect(deliveries) {
@@ -1225,7 +1227,7 @@ private fun ParcelScreen(
         isOptimizingRoute = true
         routeOptimizationMessage = null
         try {
-            val result = optimizeDeliveryRoute(context, selected)
+            val result = optimizeDeliveryRoute(context, selected, orsApiKey)
             result.updatedDeliveries.forEach(onSaveEdit)
             optimizedStops = result.orderedStops
             routeOptimizationMessage = result.message
@@ -1498,7 +1500,9 @@ private fun ParcelScreen(
                     Text(routeOptimizationMessage ?: "ترتیب توقف‌ها دستی است و هنوز بهینه‌سازی نشده است.")
                     Text("بعد از ثبت تحویل یا عدم تحویل هر توقف، مسیر مقصدهای باقی‌مانده از موقعیت جدید دوباره محاسبه می‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     if (optimizedStops.isNotEmpty()) Text(routeOptimizationMessage?.substringAfter("مسافت مستقیم تخمینی: ")?.takeIf { it.isNotBlank() }?.let { "مسافت مستقیم تخمینی: $it" } ?: "برآورد مسافت انجام شد", color = PostBlue, fontWeight = FontWeight.SemiBold)
-                    if (optimizedStops.isNotEmpty()) Text("این ترتیب با فاصله مستقیم از موقعیت فعلی محاسبه شده؛ زمان رانندگی، ترافیک و یک‌طرفه بودن خیابان‌ها در این نسخه لحاظ نمی‌شود.", color = WarningOrange, style = MaterialTheme.typography.bodySmall)
+                    if (optimizedStops.isNotEmpty() && orsApiKey.isBlank()) Text("در حال حاضر ترتیب بر اساس فاصله مستقیم است؛ با ثبت کلید شخصی OpenRouteService، محاسبه بر اساس شبکه خیابان‌ها و زمان تقریبی رانندگی انجام می‌شود.", color = WarningOrange, style = MaterialTheme.typography.bodySmall)
+                    if (optimizedStops.isNotEmpty() && orsApiKey.isNotBlank()) Text("مسیریابی جاده‌ای با داده‌های OpenStreetMap انجام شده است؛ ترافیک زنده و محدودیت‌های اختصاصی موتورسیکلت/خودرو در این برآورد لحاظ نمی‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { showRoutingKeyDialog = true }) { Text(if (orsApiKey.isBlank()) "تنظیم کلید مسیریابی جاده‌ای" else "تغییر کلید OpenRouteService") }
                     Text("در هر بار حداکثر ۱۰ مقصد اول به نقشه ارسال می‌شود؛ بقیه مقصدها در فهرست مرتب‌شده باقی می‌مانند.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     Text("مسیر انتخاب‌شده: ${chosenStops.size} توقف", color = PostBlue, fontWeight = FontWeight.SemiBold)
                     chosenStops.forEachIndexed { index, stop ->
@@ -1524,6 +1528,40 @@ private fun ParcelScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showMultiRouteOptions = false }) { Text("بستن") }
+            }
+        )
+    }
+
+    
+    if (showRoutingKeyDialog) {
+        var keyDraft by remember(orsApiKey) { mutableStateOf(orsApiKey) }
+        AlertDialog(
+            onDismissRequest = { showRoutingKeyDialog = false },
+            title = { Text("تنظیم مسیریابی جاده‌ای") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("برای استفاده از مسیر واقعی خیابان‌ها، کلید شخصی خودتان را از حساب OpenRouteService دریافت و اینجا وارد کنید.")
+                    OutlinedTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it },
+                        label = { Text("کلید API") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("کلید فقط روی همین دستگاه ذخیره می‌شود. برای امنیت، کلید خودتان را در اختیار دیگران نگذارید.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    orsApiKey = keyDraft.trim()
+                    context.getSharedPreferences("postyar_routing", android.content.Context.MODE_PRIVATE)
+                        .edit().putString("ors_api_key", orsApiKey).apply()
+                    showRoutingKeyDialog = false
+                    Toast.makeText(context, if (orsApiKey.isBlank()) "کلید مسیریابی پاک شد" else "کلید مسیریابی ذخیره شد", Toast.LENGTH_SHORT).show()
+                }) { Text("ذخیره") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRoutingKeyDialog = false }) { Text("انصراف") }
             }
         )
     }
