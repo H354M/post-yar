@@ -76,7 +76,8 @@ class RouteOptimizerTest {
 
     @Test
     fun routeStopLimitAcceptsNinetyNineAndRejectsOneHundred() {
-        assertTrue(isValidRouteStopCount(1))
+        assertFalse(isValidRouteStopCount(1))
+        assertTrue(isValidRouteStopCount(2))
         assertTrue(isValidRouteStopCount(99))
         assertFalse(isValidRouteStopCount(100))
         assertFalse(isValidRouteStopCount(0))
@@ -97,6 +98,35 @@ class RouteOptimizerTest {
         assertEquals(null, parseCachedCoordinate("91,51"))
         assertEquals(null, parseCachedCoordinate("NaN,51"))
         assertEquals(null, parseCachedCoordinate("35.7,Infinity"))
+    }
+
+
+    @Test
+    fun roadMatrixOptimizerHandlesMaximumNinetyNineStopsWithoutDroppingAny() {
+        val stopCount = 99
+        val matrixSize = stopCount + 1
+        val costs = Array(matrixSize) { from ->
+            DoubleArray(matrixSize) { to ->
+                if (from == to) 0.0 else 1.0 + kotlin.math.abs(from - to).toDouble()
+            }
+        }
+
+        val route = optimizeRoadMatrix(costs, stopCount)
+
+        assertEquals(99, route.size)
+        assertEquals((0 until 99).toSet(), route.toSet())
+        assertTrue(matrixRouteCost(costs, route).isFinite())
+    }
+
+    @Test
+    fun roadMatrixCostIncludesTravelFromCurrentOriginToFirstStop() {
+        val costs = arrayOf(
+            doubleArrayOf(0.0, 12.0, 5.0),
+            doubleArrayOf(12.0, 0.0, 3.0),
+            doubleArrayOf(5.0, 3.0, 0.0)
+        )
+        assertEquals(15.0, matrixRouteCost(costs, listOf(0, 1)), 0.0)
+        assertEquals(8.0, matrixRouteCost(costs, listOf(1, 0)), 0.0)
     }
 
     private fun point(id: Int, latitude: Double, longitude: Double) = RoutePoint(
