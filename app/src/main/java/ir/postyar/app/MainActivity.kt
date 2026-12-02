@@ -1499,7 +1499,7 @@ private fun ParcelScreen(
                     Text("بعد از ثبت تحویل یا عدم تحویل هر توقف، مسیر مقصدهای باقی‌مانده از موقعیت جدید دوباره محاسبه می‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     if (optimizedStops.isNotEmpty()) Text(routeOptimizationMessage?.substringAfter("مسافت مستقیم تخمینی: ")?.takeIf { it.isNotBlank() }?.let { "مسافت مستقیم تخمینی: $it" } ?: "برآورد مسافت انجام شد", color = PostBlue, fontWeight = FontWeight.SemiBold)
                     if (optimizedStops.isNotEmpty()) Text("مسیریابی جاده‌ای به‌صورت خودکار انجام می‌شود؛ در صورت قطع سرویس، برنامه از روش جایگزین استفاده می‌کند. ترافیک زنده در این برآورد لحاظ نمی‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
-                    Text("در هر بار حداکثر ۱۰ مقصد اول به نقشه ارسال می‌شود؛ بقیه مقصدها در فهرست مرتب‌شده باقی می‌مانند.", color = MutedText, style = MaterialTheme.typography.bodySmall)
+                    Text("برای جلوگیری از محدودیت برنامه‌های نقشه، هر توقف جداگانه باز می‌شود. بعد از پایان هر تحویل، توقف بعدی را از همین فهرست انتخاب کنید.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     Text("مسیر انتخاب‌شده: ${chosenStops.size} توقف", color = PostBlue, fontWeight = FontWeight.SemiBold)
                     chosenStops.forEachIndexed { index, stop ->
                         Row(
@@ -1515,12 +1515,11 @@ private fun ParcelScreen(
             },
             confirmButton = {
                 TextButton(
-                    enabled = chosenStops.size >= 2,
+                    enabled = chosenStops.isNotEmpty(),
                     onClick = {
-                        showMultiRouteOptions = false
-                        onMultiNavigate(chosenStops.take(10))
+                        chosenStops.firstOrNull()?.let(onNavigate)
                     }
-                ) { Text("مسیر یک‌جای Google Maps") }
+                ) { Text("شروع مسیر با انتخاب مسیریاب") }
             },
             dismissButton = {
                 TextButton(onClick = { showMultiRouteOptions = false }) { Text("بستن") }
