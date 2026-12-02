@@ -1494,7 +1494,7 @@ private fun ParcelScreen(
             onDismissRequest = { showMultiRouteOptions = false },
             title = { Text("روش مسیریابی چندمرسوله‌ای", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(routeOptimizationMessage ?: "ترتیب توقف‌ها دستی است و هنوز بهینه‌سازی نشده است.")
                     Text("بعد از ثبت تحویل یا عدم تحویل هر توقف، مسیر مقصدهای باقی‌مانده از موقعیت جدید دوباره محاسبه می‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     if (optimizedStops.isNotEmpty()) Text(routeOptimizationMessage?.substringAfter("مسافت مستقیم تخمینی: ")?.takeIf { it.isNotBlank() }?.let { "مسافت مستقیم تخمینی: $it" } ?: "برآورد مسافت انجام شد", color = PostBlue, fontWeight = FontWeight.SemiBold)
