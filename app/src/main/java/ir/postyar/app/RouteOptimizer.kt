@@ -30,7 +30,7 @@ data class RouteOptimizationResult(
 
 private data class RoutePoint(val delivery: Delivery, val latitude: Double, val longitude: Double)
 
-suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>, orsApiKey: String? = null): RouteOptimizationResult {
+suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): RouteOptimizationResult {
     require(stops.size >= 2) { "حداقل دو مرسوله برای بهینه‌سازی لازم است" }
     val origin = getFreshLocation(context) ?: error("موقعیت فعلی دریافت نشد؛ GPS و اینترنت را بررسی کنید")
     val geocoder = Geocoder(context, Locale("fa", "IR"))
@@ -66,9 +66,11 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>, orsAp
         "مختصات کمتر از دو آدرس پیدا شد. آدرس‌ها را کامل‌تر کنید و دوباره تلاش کنید."
     }
 
-    val roadMatrix = orsApiKey?.trim()?.takeIf { it.isNotEmpty() }?.let {
-        fetchRoadMatrix(origin.latitude, origin.longitude, resolved, it)
-    }
+    // Road routing is automatic and requires no account or API key. If the public
+    // routing endpoint is unavailable, the existing offline-friendly heuristic remains available.
+    val roadMatrix = runCatching {
+        fetchRoadMatrix(origin.latitude, origin.longitude, resolved)
+    }.getOrNull()
     val ordered: List<RoutePoint>
     val distanceSummary: String
     if (roadMatrix != null) {
@@ -90,7 +92,7 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>, orsAp
         if (roadMatrix != null) {
             append(" ترتیب با ماتریس زمان و مسافت شبکه خیابان‌ها و الگوریتم بهینه‌سازی توقف‌ها محاسبه شد.")
         } else {
-            append(" برای محاسبه مسیر واقعی خیابان‌ها، کلید شخصی OpenRouteService را در تنظیمات مسیریابی وارد کنید؛ فعلاً از فاصله مستقیم استفاده شده است.")
+            append(" سرویس مسیر‌یابی جاده‌ای موقتاً در دسترس نبود؛ ترتیب با فاصله مستقیم تخمین زده شد و می‌توانید دوباره تلاش کنید.")
         }
         append(" ")
         append(distanceSummary)
@@ -103,40 +105,32 @@ private data class RoadMatrix(val distances: Array<DoubleArray>, val durations: 
 private suspend fun fetchRoadMatrix(
     startLat: Double,
     startLon: Double,
-    stops: List<RoutePoint>,
-    apiKey: String
+    stops: List<RoutePoint>
 ): RoadMatrix = withContext(Dispatchers.IO) {
-    val locations = JSONArray().apply {
-        put(JSONArray().put(startLon).put(startLat))
-        stops.forEach { put(JSONArray().put(it.longitude).put(it.latitude)) }
-    }
-    val body = JSONObject()
-        .put("locations", locations)
-        .put("metrics", JSONArray().put("distance").put("duration"))
-        .put("units", "m")
-    val connection = (URL("https://api.heigit.org/v2/matrix/driving-car").openConnection() as HttpURLConnection).apply {
-        requestMethod = "POST"
-        connectTimeout = 15000
-        readTimeout = 30000
-        doOutput = true
-        setRequestProperty("Authorization", apiKey)
-        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+    // OSRM Table accepts up to 100 coordinates on the public demo instance;
+    // Post-Yar commonly optimizes batches of around 30 parcels.
+    require(stops.size <= 99) { "برای بیش از ۹۹ مقصد، مسیر در چند مرحله محاسبه می‌شود." }
+    val coordinates = buildList {
+        add("$startLon,$startLat")
+        stops.forEach { add("${it.longitude},${it.latitude}") }
+    }.joinToString(";")
+    val endpoint = "https://router.project-osrm.org/table/v1/driving/$coordinates?annotations=distance,duration"
+    val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 10000
+        readTimeout = 25000
         setRequestProperty("Accept", "application/json")
+        setRequestProperty("User-Agent", "PostYar-Android")
     }
     try {
-        connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         val code = connection.responseCode
         val responseText = (if (code in 200..299) connection.inputStream else connection.errorStream)
             ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-        if (code !in 200..299) {
-            val detail = runCatching { JSONObject(responseText).optJSONObject("error")?.optString("message") }.getOrNull()
-            throw IllegalStateException(detail?.takeIf { it.isNotBlank() } ?: when (code) {
-                401, 403 -> "کلید OpenRouteService معتبر نیست یا سهمیه آن تمام شده است."
-                429 -> "سهمیه درخواست مسیریابی موقتاً تمام شده؛ کمی بعد دوباره تلاش کنید."
-                else -> "سرویس مسیریابی پاسخ نداد (کد $code)."
-            })
-        }
+        if (code !in 200..299) error("سرویس مسیر‌یابی پاسخ نداد (کد $code).")
         val json = JSONObject(responseText)
+        require(json.optString("code") == "Ok") {
+            json.optString("message").ifBlank { "برای بعضی از مقصدها مسیر جاده‌ای پیدا نشد." }
+        }
         fun readMatrix(name: String): Array<DoubleArray> {
             val rows = json.getJSONArray(name)
             return Array(rows.length()) { row ->
@@ -150,7 +144,9 @@ private suspend fun fetchRoadMatrix(
         }
         val distances = readMatrix("distances")
         val durations = readMatrix("durations")
-        require(distances.size == stops.size + 1 && durations.size == stops.size + 1) {
+        val expectedSize = stops.size + 1
+        require(distances.size == expectedSize && durations.size == expectedSize &&
+            distances.all { it.size == expectedSize } && durations.all { it.size == expectedSize }) {
             "پاسخ ماتریس مسیر ناقص است."
         }
         RoadMatrix(distances, durations)
