@@ -1213,6 +1213,7 @@ private fun ParcelScreen(
     var optimizedStops by remember { mutableStateOf<List<Delivery>>(emptyList()) }
     var isOptimizingRoute by remember { mutableStateOf(false) }
     var routeOptimizationMessage by remember { mutableStateOf<String?>(null) }
+    var routeInitialStopCount by remember { mutableIntStateOf(0) }
     var lastObservedStatuses by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var sortMode by remember { mutableStateOf("جدیدترین") }
     LaunchedEffect(deliveries) {
@@ -1230,6 +1231,7 @@ private fun ParcelScreen(
             Toast.makeText(context, "برای بهینه‌سازی حداقل دو مرسوله انتخاب کنید", Toast.LENGTH_SHORT).show()
             return
         }
+        if (optimizedStops.isEmpty() || routeInitialStopCount < selected.size) routeInitialStopCount = selected.size
         isOptimizingRoute = true
         routeOptimizationMessage = null
         try {
@@ -1451,7 +1453,7 @@ private fun ParcelScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     ) { Text(if (isOptimizingRoute) "در حال محاسبه ترتیب تحویل…" else "بهینه‌سازی مسیر با موقعیت فعلی") }
-                    TextButton(onClick = { optimizedStops = emptyList(); routeOptimizationMessage = null; showMultiRouteOptions = true }, enabled = selectedParcelIds.size >= 2, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { routeInitialStopCount = selectedParcelIds.size; optimizedStops = emptyList(); routeOptimizationMessage = null; showMultiRouteOptions = true }, enabled = selectedParcelIds.size >= 2, modifier = Modifier.fillMaxWidth()) {
                         Text("تنظیم دستی ترتیب / مسیریابی")
                     }
                     TextButton(onClick = { selectedParcelIds = emptyList() }, modifier = Modifier.align(Alignment.End)) {
@@ -1509,6 +1511,14 @@ private fun ParcelScreen(
                     if (optimizedStops.isNotEmpty()) Text("مسیریابی جاده‌ای به‌صورت خودکار انجام می‌شود؛ در صورت قطع سرویس، برنامه از روش جایگزین استفاده می‌کند. ترافیک زنده در این برآورد لحاظ نمی‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     Text("برای جلوگیری از محدودیت برنامه‌های نقشه، هر توقف جداگانه باز می‌شود. بعد از پایان هر تحویل، توقف بعدی را از همین فهرست انتخاب کنید.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     Text("مسیر انتخاب‌شده: ${chosenStops.size} توقف", color = PostBlue, fontWeight = FontWeight.SemiBold)
+                    val missionTotal = maxOf(routeInitialStopCount, chosenStops.size)
+                    val completedStops = (missionTotal - chosenStops.size).coerceIn(0, missionTotal)
+                    if (missionTotal > 0) {
+                        Text("پیشرفت مأموریت: $completedStops از $missionTotal توقف تعیین‌تکلیف شده", color = PostNavy, fontWeight = FontWeight.SemiBold)
+                        Box(Modifier.fillMaxWidth().height(9.dp).background(Color(0xFFE7ECF5), RoundedCornerShape(50))) {
+                            Box(Modifier.fillMaxWidth(completedStops.toFloat() / missionTotal.toFloat()).height(9.dp).background(SuccessGreen, RoundedCornerShape(50)))
+                        }
+                    }
                     chosenStops.firstOrNull()?.let { nextStop ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
