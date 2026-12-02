@@ -165,7 +165,7 @@ private suspend fun geocodeAddress(context: Context, address: String): Pair<Doub
 
 private data class RoadMatrix(val distances: Array<DoubleArray>, val durations: Array<DoubleArray>)
 
-internal fun isValidRouteStopCount(count: Int): Boolean = count in 1..99
+internal fun isValidRouteStopCount(count: Int): Boolean = count in 2..99
 
 internal fun geocodeCacheKey(address: String): String? {
     val normalized = address.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
