@@ -549,7 +549,15 @@ private fun PostYarApp(parcelDao: ParcelDao, onScan: ((String) -> Unit) -> Unit)
             Toast.makeText(context, "آدرس معتبر این مرسوله ثبت نشده است", Toast.LENGTH_LONG).show()
             return
         }
-        val geoUri = Uri.parse("geo:0,0?q=${Uri.encode(address)}")
+        val latitude = delivery.latitude
+        val longitude = delivery.longitude
+        val hasCoordinates = latitude != null && longitude != null &&
+            latitude in -90.0..90.0 && longitude in -180.0..180.0
+        val geoUri = if (hasCoordinates) {
+            Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(${Uri.encode(delivery.recipient.ifBlank { address })})")
+        } else {
+            Uri.parse("geo:0,0?q=${Uri.encode(address)}")
+        }
         val intent = Intent(Intent.ACTION_VIEW, geoUri)
         runCatching {
             context.startActivity(Intent.createChooser(intent, "انتخاب برنامه مسیریابی"))
