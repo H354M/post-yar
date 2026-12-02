@@ -1214,6 +1214,7 @@ private fun ParcelScreen(
     var optimizedStops by remember { mutableStateOf<List<Delivery>>(emptyList()) }
     var isOptimizingRoute by remember { mutableStateOf(false) }
     var routeOptimizationMessage by remember { mutableStateOf<String?>(null) }
+    var unresolvedRouteDeliveries by remember { mutableStateOf<List<Delivery>>(emptyList()) }
     var routeInitialStopCount by remember { mutableIntStateOf(0) }
     var lastObservedStatuses by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var sortMode by remember { mutableStateOf("جدیدترین") }
@@ -1234,10 +1235,12 @@ private fun ParcelScreen(
         }
         isOptimizingRoute = true
         routeOptimizationMessage = null
+        unresolvedRouteDeliveries = emptyList()
         try {
             val result = optimizeDeliveryRoute(context, selected)
             result.updatedDeliveries.forEach(onSaveEdit)
             optimizedStops = result.orderedStops
+            unresolvedRouteDeliveries = result.unresolvedDeliveries
             routeOptimizationMessage = result.message
             showMultiRouteOptions = true
         } catch (error: Exception) {
@@ -1507,6 +1510,16 @@ private fun ParcelScreen(
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(routeOptimizationMessage ?: "ترتیب توقف‌ها دستی است و هنوز بهینه‌سازی نشده است.")
+                    if (unresolvedRouteDeliveries.isNotEmpty()) {
+                        Text("مرسوله‌های خارج از مسیر؛ آدرس را بررسی و اصلاح کنید:", color = CoralRed, fontWeight = FontWeight.SemiBold)
+                        unresolvedRouteDeliveries.forEach { parcel ->
+                            Text(
+                                "• ${parcel.recipient.ifBlank { "گیرنده نامشخص" }} — ${parcel.trackingCode}\n${parcel.address.ifBlank { "آدرس ثبت نشده" }}",
+                                color = MutedText,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                     Text("بعد از ثبت تحویل یا عدم تحویل هر توقف، مسیر مقصدهای باقی‌مانده از موقعیت جدید دوباره محاسبه می‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     if (optimizedStops.isNotEmpty()) Text(routeOptimizationMessage?.substringAfter("مسافت مستقیم تخمینی: ")?.takeIf { it.isNotBlank() }?.let { "مسافت مستقیم تخمینی: $it" } ?: "برآورد مسافت انجام شد", color = PostBlue, fontWeight = FontWeight.SemiBold)
                     if (optimizedStops.isNotEmpty()) Text("مسیریابی جاده‌ای به‌صورت خودکار انجام می‌شود؛ در صورت قطع سرویس، برنامه از روش جایگزین استفاده می‌کند. ترافیک زنده در این برآورد لحاظ نمی‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
