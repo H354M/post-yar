@@ -30,20 +30,19 @@ data class RouteOptimizationResult(
     val distanceSummary: String
 )
 
-private data class RoutePoint(val delivery: Delivery, val latitude: Double, val longitude: Double)
+internal data class RoutePoint(val delivery: Delivery, val latitude: Double, val longitude: Double)
 
 suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): RouteOptimizationResult {
     require(stops.size >= 2) { "حداقل دو مرسوله برای بهینه‌سازی لازم است" }
+    require(stops.size <= 99) { "حداکثر ۹۹ مرسوله در هر نوبت قابل مسیریابی است." }
     val origin = getFreshLocation(context) ?: error("موقعیت فعلی دریافت نشد؛ GPS و اینترنت را بررسی کنید")
     val geocoder = Geocoder(context, Locale("fa", "IR"))
     val resolved = mutableListOf<RoutePoint>()
     val updated = mutableListOf<Delivery>()
     val unresolved = mutableListOf<Delivery>()
     for (parcel in stops) {
-        val point = if (parcel.latitude != null && parcel.longitude != null &&
-            parcel.latitude in -90.0..90.0 && parcel.longitude in -180.0..180.0
-        ) {
-            RoutePoint(parcel, parcel.latitude, parcel.longitude)
+        val point = if (isValidCoordinate(parcel.latitude, parcel.longitude)) {
+            RoutePoint(parcel, parcel.latitude!!, parcel.longitude!!)
         } else {
             val coordinates = parcel.address.trim().takeIf { it.isNotBlank() }?.let { address ->
                 withContext(Dispatchers.IO) {
@@ -54,7 +53,7 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
                         }
                     }.getOrNull()
                 }
-            }?.takeIf { it.first in -90.0..90.0 && it.second in -180.0..180.0 }
+            }?.takeIf { isValidCoordinate(it.first, it.second) }
             if (coordinates == null) {
                 unresolved.add(parcel)
                 null
@@ -108,14 +107,17 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
 
 private data class RoadMatrix(val distances: Array<DoubleArray>, val durations: Array<DoubleArray>)
 
+internal fun isValidCoordinate(latitude: Double?, longitude: Double?): Boolean =
+    latitude != null && longitude != null &&
+        latitude.isFinite() && longitude.isFinite() &&
+        latitude in -90.0..90.0 && longitude in -180.0..180.0
+
 private suspend fun fetchRoadMatrix(
     startLat: Double,
     startLon: Double,
     stops: List<RoutePoint>
 ): RoadMatrix = withContext(Dispatchers.IO) {
-    // OSRM Table accepts up to 100 coordinates on the public demo instance;
-    // Post-Yar commonly optimizes batches of around 30 parcels.
-    require(stops.size <= 99) { "برای بیش از ۹۹ مقصد، مسیر در چند مرحله محاسبه می‌شود." }
+    // One origin plus at most 99 delivery destinations fits OSRM Table limits.
     val coordinates = buildList {
         add("$startLon,$startLat")
         stops.forEach { add("${it.longitude},${it.latitude}") }
@@ -161,7 +163,7 @@ private suspend fun fetchRoadMatrix(
     }
 }
 
-private fun optimizeRoadMatrix(costs: Array<DoubleArray>, stopCount: Int): List<Int> {
+internal fun optimizeRoadMatrix(costs: Array<DoubleArray>, stopCount: Int): List<Int> {
     val remaining = (0 until stopCount).toMutableList()
     val route = mutableListOf<Int>()
     var current = 0
@@ -204,7 +206,7 @@ private fun optimizeRoadMatrix(costs: Array<DoubleArray>, stopCount: Int): List<
     return route
 }
 
-private fun matrixRouteCost(costs: Array<DoubleArray>, order: List<Int>): Double {
+internal fun matrixRouteCost(costs: Array<DoubleArray>, order: List<Int>): Double {
     var total = 0.0
     var previous = 0
     order.forEach { stop ->
@@ -221,7 +223,7 @@ private fun formatDuration(seconds: Double): String {
     return if (hours > 0) "$hours ساعت و $remaining دقیقه" else "$minutes دقیقه"
 }
 
-private fun optimizeOpenRoute(startLat: Double, startLon: Double, points: List<RoutePoint>): List<RoutePoint> {
+internal fun optimizeOpenRoute(startLat: Double, startLon: Double, points: List<RoutePoint>): List<RoutePoint> {
     val remaining = points.toMutableList()
     val route = mutableListOf<RoutePoint>()
     var lat = startLat
@@ -287,7 +289,7 @@ private fun improveWithRelocation(startLat: Double, startLon: Double, route: Mut
     }
 }
 
-private fun routeDistance(startLat: Double, startLon: Double, route: List<RoutePoint>): Double {
+internal fun routeDistance(startLat: Double, startLon: Double, route: List<RoutePoint>): Double {
     var total = 0.0
     var lat = startLat
     var lon = startLon
@@ -303,7 +305,7 @@ private fun formatDistance(meters: Double): String =
     if (meters >= 1000.0) String.format(Locale("fa", "IR"), "%.1f کیلومتر", meters / 1000.0)
     else String.format(Locale("fa", "IR"), "%.0f متر", meters)
 
-private fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+internal fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val earth = 6371000.0
     val dLat = Math.toRadians(lat2 - lat1)
     val dLon = Math.toRadians(lon2 - lon1)
