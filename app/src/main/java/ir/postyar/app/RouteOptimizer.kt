@@ -25,6 +25,7 @@ import kotlin.coroutines.resume
 data class RouteOptimizationResult(
     val orderedStops: List<Delivery>,
     val updatedDeliveries: List<Delivery>,
+    val unresolvedDeliveries: List<Delivery>,
     val message: String,
     val distanceSummary: String
 )
@@ -37,23 +38,25 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
     val geocoder = Geocoder(context, Locale("fa", "IR"))
     val resolved = mutableListOf<RoutePoint>()
     val updated = mutableListOf<Delivery>()
-    var failed = 0
+    val unresolved = mutableListOf<Delivery>()
     for (parcel in stops) {
         val point = if (parcel.latitude != null && parcel.longitude != null &&
             parcel.latitude in -90.0..90.0 && parcel.longitude in -180.0..180.0
         ) {
             RoutePoint(parcel, parcel.latitude, parcel.longitude)
         } else {
-            val coordinates = withContext(Dispatchers.IO) {
-                runCatching {
-                    @Suppress("DEPRECATION")
-                    geocoder.getFromLocationName(parcel.address, 1)?.firstOrNull()?.let {
-                        it.latitude to it.longitude
-                    }
-                }.getOrNull()
+            val coordinates = parcel.address.trim().takeIf { it.isNotBlank() }?.let { address ->
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        @Suppress("DEPRECATION")
+                        geocoder.getFromLocationName(address, 1)?.firstOrNull()?.let {
+                            it.latitude to it.longitude
+                        }
+                    }.getOrNull()
+                }
             }?.takeIf { it.first in -90.0..90.0 && it.second in -180.0..180.0 }
             if (coordinates == null) {
-                failed++
+                unresolved.add(parcel)
                 null
             } else {
                 val saved = parcel.copy(latitude = coordinates.first, longitude = coordinates.second)
@@ -89,7 +92,9 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
         append("از موقعیت فعلی شما، ")
         append(ordered.size)
         append(" مقصد مرتب شد.")
-        if (failed > 0) append(" مختصات ").append(failed).append(" مرسوله پیدا نشد؛ این مرسوله‌ها در مسیر پیشنهادی قرار نگرفتند.")
+        if (unresolved.isNotEmpty()) {
+            append(" مختصات ").append(unresolved.size).append(" مرسوله پیدا نشد؛ این مرسوله‌ها در مسیر پیشنهادی قرار نگرفتند.")
+        }
         if (roadMatrix != null) {
             append(" ترتیب با ماتریس زمان و مسافت شبکه خیابان‌ها و الگوریتم بهینه‌سازی توقف‌ها محاسبه شد.")
         } else {
@@ -98,7 +103,7 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
         append(" ")
         append(distanceSummary)
     }
-    return RouteOptimizationResult(ordered.map { it.delivery }, updated, note, distanceSummary)
+    return RouteOptimizationResult(ordered.map { it.delivery }, updated, unresolved, note, distanceSummary)
 }
 
 private data class RoadMatrix(val distances: Array<DoubleArray>, val durations: Array<DoubleArray>)
