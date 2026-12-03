@@ -53,6 +53,7 @@ internal fun RouteMapPreviewDialog(
 ) {
     val context = LocalContext.current
     val courierLocation = remember { mutableStateOf<CourierMapLocation?>(null) }
+    val locationStatus = remember { mutableStateOf("در حال بررسی دسترسی موقعیت مکانی…") }
     DisposableEffect(context) {
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -61,18 +62,29 @@ internal fun RouteMapPreviewDialog(
             override fun onLocationChanged(location: Location) {
                 val lat = location.latitude
                 val lon = location.longitude
-                if (isValidCoordinate(lat, lon)) courierLocation.value = CourierMapLocation(lat, lon, isLive = true)
+                if (isValidCoordinate(lat, lon)) {
+                    courierLocation.value = CourierMapLocation(lat, lon, isLive = true)
+                    locationStatus.value = "موقعیت زنده پستچی دریافت شد"
+                }
             }
         }
         val activeProviders = buildList {
             if (hasFine && runCatching { manager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) add(LocationManager.GPS_PROVIDER)
             if ((hasFine || hasCoarse) && runCatching { manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false)) add(LocationManager.NETWORK_PROVIDER)
         }
+        locationStatus.value = when {
+            !hasFine && !hasCoarse -> "برای نمایش موقعیت زنده، دسترسی مکان را به پست‌یار بدهید"
+            activeProviders.isEmpty() -> "موقعیت‌یاب گوشی خاموش است؛ GPS یا مکان‌یابی شبکه را روشن کنید"
+            else -> "در حال دریافت موقعیت پستچی…"
+        }
         activeProviders.forEach { provider ->
             runCatching {
                 @Suppress("MissingPermission")
                 manager.getLastKnownLocation(provider)?.takeIf { cached -> System.currentTimeMillis() - cached.time in 0..120_000L }?.let { cached ->
-                    if (isValidCoordinate(cached.latitude, cached.longitude)) courierLocation.value = CourierMapLocation(cached.latitude, cached.longitude, isLive = false)
+                    if (isValidCoordinate(cached.latitude, cached.longitude) && courierLocation.value?.isLive != true) {
+                        courierLocation.value = CourierMapLocation(cached.latitude, cached.longitude, isLive = false)
+                        locationStatus.value = "آخرین موقعیت ثبت‌شده نمایش داده می‌شود؛ منتظر GPS زنده هستیم"
+                    }
                 }
                 @Suppress("MissingPermission")
                 manager.requestLocationUpdates(provider, 3000L, 5f, listener, Looper.getMainLooper())
@@ -120,7 +132,7 @@ internal fun RouteMapPreviewDialog(
                         val distance = next?.let { distanceMeters(current.latitude, current.longitude, it.latitude, it.longitude) }
                         if (distance != null) (if (current.isLive) "موقعیت زنده پستچی" else "آخرین موقعیت ثبت‌شده پستچی") + "؛ فاصله مستقیم تا توقف بعدی: " + if (distance >= 1000) String.format(java.util.Locale("fa", "IR"), "%.1f کیلومتر", distance / 1000) else String.format(java.util.Locale("fa", "IR"), "%.0f متر", distance)
                         else if (current.isLive) "موقعیت زنده پستچی فعال است" else "آخرین موقعیت ثبت‌شده پستچی نمایش داده می‌شود"
-                    } ?: "در انتظار دریافت موقعیت GPS پستچی…",
+                    } ?: locationStatus.value,
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -153,6 +165,7 @@ internal fun RouteMapPreviewDialog(
                                 let courierMarker=null;
                                 window.updateCourier=(lat,lon,isLive)=>{
                                   const ll=[lat,lon];
+                                  if(isLive) map.panTo(ll,{animate:true,duration:0.4});
                                   if(!courierMarker){
                                     const el=document.createElement('div'); el.className='pin courier '+(isLive?'live':''); el.textContent='ش';
                                     courierMarker=L.marker(ll,{icon:L.divIcon({html:el.outerHTML,className:'',iconSize:[30,30],iconAnchor:[15,15]})}).addTo(map);
