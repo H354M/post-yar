@@ -1213,6 +1213,7 @@ private fun ParcelScreen(
     var showMultiRouteOptions by remember { mutableStateOf(false) }
     var optimizedStops by remember { mutableStateOf<List<Delivery>>(emptyList()) }
     var routeOrigin by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var optimizedRoadGeometry by remember { mutableStateOf<List<Pair<Double, Double>>>(emptyList()) }
     var showRouteMap by remember { mutableStateOf(false) }
     var isOptimizingRoute by remember { mutableStateOf(false) }
     var routeOptimizationMessage by remember { mutableStateOf<String?>(null) }
@@ -1247,6 +1248,7 @@ private fun ParcelScreen(
             result.updatedDeliveries.forEach(onSaveEdit)
             optimizedStops = result.orderedStops
             routeOrigin = result.originLatitude to result.originLongitude
+            optimizedRoadGeometry = result.roadGeometry
             unresolvedRouteDeliveries = result.unresolvedDeliveries
             routeOptimizationMessage = result.message
             showMultiRouteOptions = true
@@ -1635,6 +1637,7 @@ private fun ParcelScreen(
                     originLatitude = origin.first,
                     originLongitude = origin.second,
                     stops = mapStops,
+                    roadGeometry = optimizedRoadGeometry,
                     onDismiss = { showRouteMap = false }
                 )
             } else {
