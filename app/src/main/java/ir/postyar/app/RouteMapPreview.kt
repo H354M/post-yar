@@ -136,7 +136,12 @@ internal fun RouteMapPreviewDialog(
                         "دقت اعلام‌شده GPS: حدود ±" + String.format(java.util.Locale("fa", "IR"), "%.0f", it) + " متر"
                     } ?: "دقت GPS توسط دستگاه اعلام نشده است"
                     val freshnessText = if (current.isLive) "به‌روزرسانی تازه" else if (ageSeconds < 60) "ثبت‌شده حدود $ageSeconds ثانیه پیش" else "ثبت‌شده حدود ${ageSeconds / 60} دقیقه پیش"
-                    Text("$accuracyText؛ $freshnessText", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val lowAccuracy = current.accuracyMeters?.let { it > 50f } == true
+                    Text(
+                        "$accuracyText؛ $freshnessText" + if (lowAccuracy) "؛ دقت موقعیت پایین است، قبل از حرکت محل را بررسی کنید" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (lowAccuracy) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 AndroidView(
                     modifier = Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(14.dp)),
@@ -149,7 +154,7 @@ internal fun RouteMapPreviewDialog(
                                 override fun onPageFinished(view: WebView, url: String?) {
                                     view.evaluateJavascript("window.setFollowCourier(${followCourier.value})", null)
                                     courierLocation.value?.let { current ->
-                                        view.evaluateJavascript("window.updateCourier(${current.latitude},${current.longitude},${current.isLive})", null)
+                                        view.evaluateJavascript("window.updateCourier(${current.latitude},${current.longitude},${current.isLive},${current.accuracyMeters ?: "null"})", null)
                                     }
                                 }
                             }
@@ -166,12 +171,13 @@ internal fun RouteMapPreviewDialog(
                                 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
                                 const bounds=[];
                                 let courierMarker=null;
+                                let accuracyCircle=null;
                                 let followCourier=true;
                                 window.setFollowCourier=(enabled)=>{
                                   followCourier=!!enabled;
                                   if(followCourier && courierMarker) map.panTo(courierMarker.getLatLng(),{animate:true,duration:.5});
                                 };
-                                window.updateCourier=(lat,lon,isLive)=>{
+                                window.updateCourier=(lat,lon,isLive,accuracy)=>{
                                   const ll=[lat,lon];
                                   if(!courierMarker){
                                     const el=document.createElement('div'); el.className='pin courier '+(isLive?'live':''); el.textContent='ش';
@@ -179,6 +185,11 @@ internal fun RouteMapPreviewDialog(
                                     courierMarker.bindPopup(isLive?'موقعیت زنده پستچی':'آخرین موقعیت ثبت‌شده پستچی');
                                   } else { courierMarker.setLatLng(ll); courierMarker.setPopupContent(isLive?'موقعیت زنده پستچی':'آخرین موقعیت ثبت‌شده پستچی'); }
                                     courierMarker.setIcon(L.divIcon({html:'<div class="pin courier '+(isLive?'live':'')+'">ش</div>',className:'',iconSize:[30,30],iconAnchor:[15,15]}));
+                                  if(accuracyCircle) map.removeLayer(accuracyCircle);
+                                  accuracyCircle=null;
+                                  if(accuracy!==null && Number.isFinite(accuracy) && accuracy>0){
+                                    accuracyCircle=L.circle(ll,{radius:accuracy,color:accuracy>50?'#d97706':'#16a36a',weight:2,fillOpacity:.10}).addTo(map);
+                                  }
                                   if(followCourier) map.panTo(ll,{animate:true,duration:.5});
                                 };
                                 points.forEach(p=>{
@@ -203,7 +214,7 @@ internal fun RouteMapPreviewDialog(
                     update = { webView ->
                         webView.evaluateJavascript("window.setFollowCourier(${followCourier.value})", null)
                         courierLocation.value?.let { current ->
-                            webView.evaluateJavascript("window.updateCourier(${current.latitude},${current.longitude},${current.isLive})", null)
+                            webView.evaluateJavascript("window.updateCourier(${current.latitude},${current.longitude},${current.isLive},${current.accuracyMeters ?: "null"})", null)
                         }
                     }
                 )
