@@ -33,7 +33,9 @@ data class RouteOptimizationResult(
     val updatedDeliveries: List<Delivery>,
     val unresolvedDeliveries: List<Delivery>,
     val message: String,
-    val distanceSummary: String
+    val distanceSummary: String,
+    val originLatitude: Double,
+    val originLongitude: Double
 )
 
 internal data class RoutePoint(val delivery: Delivery, val latitude: Double, val longitude: Double)
@@ -110,7 +112,7 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
         append(" ")
         append(distanceSummary)
     }
-    return RouteOptimizationResult(ordered.map { it.delivery }, updated, unresolved, note, distanceSummary)
+    return RouteOptimizationResult(ordered.map { it.delivery }, updated, unresolved, note, distanceSummary, origin.latitude, origin.longitude)
 }
 
 
