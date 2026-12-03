@@ -35,7 +35,8 @@ data class RouteOptimizationResult(
     val message: String,
     val distanceSummary: String,
     val originLatitude: Double,
-    val originLongitude: Double
+    val originLongitude: Double,
+    val roadGeometry: List<Pair<Double, Double>>
 )
 
 internal data class RoutePoint(val delivery: Delivery, val latitude: Double, val longitude: Double)
@@ -112,7 +113,10 @@ suspend fun optimizeDeliveryRoute(context: Context, stops: List<Delivery>): Rout
         append(" ")
         append(distanceSummary)
     }
-    return RouteOptimizationResult(ordered.map { it.delivery }, updated, unresolved, note, distanceSummary, origin.latitude, origin.longitude)
+    val roadGeometry = runCatching {
+        fetchRoadGeometry(origin.latitude, origin.longitude, ordered)
+    }.getOrDefault(emptyList())
+    return RouteOptimizationResult(ordered.map { it.delivery }, updated, unresolved, note, distanceSummary, origin.latitude, origin.longitude, roadGeometry)
 }
 
 
@@ -185,6 +189,49 @@ internal fun isValidCoordinate(latitude: Double?, longitude: Double?): Boolean =
     latitude != null && longitude != null &&
         latitude.isFinite() && longitude.isFinite() &&
         latitude in -90.0..90.0 && longitude in -180.0..180.0
+
+internal fun parseRoadGeometry(responseText: String): List<Pair<Double, Double>> {
+    val json = JSONObject(responseText)
+    require(json.optString("code") == "Ok") { "هندسه مسیر جاده‌ای در دسترس نیست." }
+    val routes = json.getJSONArray("routes")
+    require(routes.length() > 0) { "مسیر جاده‌ای پیدا نشد." }
+    val coordinates = routes.getJSONObject(0).getJSONObject("geometry").getJSONArray("coordinates")
+    return List(coordinates.length()) { index ->
+        val point = coordinates.getJSONArray(index)
+        val longitude = point.getDouble(0)
+        val latitude = point.getDouble(1)
+        require(isValidCoordinate(latitude, longitude)) { "مختصات هندسه مسیر نامعتبر است." }
+        latitude to longitude
+    }
+}
+
+private suspend fun fetchRoadGeometry(
+    startLat: Double,
+    startLon: Double,
+    orderedStops: List<RoutePoint>
+): List<Pair<Double, Double>> = withContext(Dispatchers.IO) {
+    val coordinates = buildList {
+        add("$startLon,$startLat")
+        orderedStops.forEach { add("${it.longitude},${it.latitude}") }
+    }.joinToString(";")
+    val endpoint = "https://router.project-osrm.org/route/v1/driving/$coordinates?overview=full&geometries=geojson&steps=false"
+    val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 10000
+        readTimeout = 25000
+        setRequestProperty("Accept", "application/json")
+        setRequestProperty("User-Agent", "PostYar-Android")
+    }
+    try {
+        val code = connection.responseCode
+        val responseText = (if (code in 200..299) connection.inputStream else connection.errorStream)
+            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) error("سرویس هندسه مسیر پاسخ نداد (کد $code).")
+        parseRoadGeometry(responseText)
+    } finally {
+        connection.disconnect()
+    }
+}
 
 private suspend fun fetchRoadMatrix(
     startLat: Double,
