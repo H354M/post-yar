@@ -33,7 +33,9 @@ import org.json.JSONObject
 internal data class CourierMapLocation(
     val latitude: Double,
     val longitude: Double,
-    val isLive: Boolean
+    val isLive: Boolean,
+    val accuracyMeters: Float?,
+    val recordedAtMillis: Long
 )
 
 internal data class RouteMapStop(
@@ -62,7 +64,7 @@ internal fun RouteMapPreviewDialog(
             override fun onLocationChanged(location: Location) {
                 val lat = location.latitude
                 val lon = location.longitude
-                if (isValidCoordinate(lat, lon)) courierLocation.value = CourierMapLocation(lat, lon, isLive = true)
+                if (isValidCoordinate(lat, lon)) courierLocation.value = CourierMapLocation(lat, lon, isLive = true, accuracyMeters = location.accuracy.takeIf { location.hasAccuracy() }, recordedAtMillis = location.time)
             }
         }
         val activeProviders = buildList {
@@ -73,7 +75,7 @@ internal fun RouteMapPreviewDialog(
             runCatching {
                 @Suppress("MissingPermission")
                 manager.getLastKnownLocation(provider)?.takeIf { cached -> System.currentTimeMillis() - cached.time in 0..120_000L }?.let { cached ->
-                    if (isValidCoordinate(cached.latitude, cached.longitude)) courierLocation.value = CourierMapLocation(cached.latitude, cached.longitude, isLive = false)
+                    if (isValidCoordinate(cached.latitude, cached.longitude)) courierLocation.value = CourierMapLocation(cached.latitude, cached.longitude, isLive = false, accuracyMeters = cached.accuracy.takeIf { cached.hasAccuracy() }, recordedAtMillis = cached.time)
                 }
                 @Suppress("MissingPermission")
                 manager.requestLocationUpdates(provider, 3000L, 5f, listener, Looper.getMainLooper())
@@ -128,6 +130,14 @@ internal fun RouteMapPreviewDialog(
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.bodySmall
                 )
+                courierLocation.value?.let { current ->
+                    val ageSeconds = ((System.currentTimeMillis() - current.recordedAtMillis).coerceAtLeast(0L) / 1000L)
+                    val accuracyText = current.accuracyMeters?.let {
+                        "دقت اعلام‌شده GPS: حدود ±" + String.format(java.util.Locale("fa", "IR"), "%.0f", it) + " متر"
+                    } ?: "دقت GPS توسط دستگاه اعلام نشده است"
+                    val freshnessText = if (current.isLive) "به‌روزرسانی تازه" else if (ageSeconds < 60) "ثبت‌شده حدود $ageSeconds ثانیه پیش" else "ثبت‌شده حدود ${ageSeconds / 60} دقیقه پیش"
+                    Text("$accuracyText؛ $freshnessText", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 AndroidView(
                     modifier = Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(14.dp)),
                     factory = {
