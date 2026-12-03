@@ -31,9 +31,15 @@ internal fun RouteMapPreviewDialog(
     originLatitude: Double,
     originLongitude: Double,
     stops: List<RouteMapStop>,
+    roadGeometry: List<Pair<Double, Double>>,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val geometryJson = JSONArray().apply {
+        roadGeometry.forEach { (latitude, longitude) ->
+            put(JSONArray().put(latitude).put(longitude))
+        }
+    }.toString()
     val pointsJson = JSONArray().apply {
         put(JSONObject().apply {
             put("title", "موقعیت شروع پستچی")
@@ -57,7 +63,7 @@ internal fun RouteMapPreviewDialog(
         text = {
             androidx.compose.foundation.layout.Column {
                 Text(
-                    "نقطه آبی موقعیت شروع و نشانگرهای شماره‌دار ترتیب توقف‌ها را نشان می‌دهند. خط بین نقاط فقط اتصال نمایشی است؛ برای مسیر دقیق خیابانی از مسیریاب استفاده کنید.",
+                    if (roadGeometry.isNotEmpty()) "خط آبی مسیر واقعی خیابانی محاسبه‌شده را نشان می‌دهد؛ برای راهنمایی لحظه‌ای و پیچ‌ها از مسیریاب انتخابی استفاده کنید." else "نقطه شروع و نشانگرهای شماره‌دار ترتیب توقف‌ها را نشان می‌دهند. به دلیل در دسترس نبودن هندسه جاده‌ای، اتصال نقاط صرفاً نمایشی است.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 AndroidView(
@@ -76,17 +82,23 @@ internal fun RouteMapPreviewDialog(
                                 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head>
                                 <body><div id="map"></div><script>
                                 const points=$pointsJson;
+                                const roadGeometry=$geometryJson;
                                 const map=L.map('map');
                                 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
                                 const bounds=[];
-                                const line=[];
                                 points.forEach(p=>{
-                                  const ll=[p.lat,p.lon]; bounds.push(ll); line.push(ll);
+                                  const ll=[p.lat,p.lon]; bounds.push(ll);
                                   const el=document.createElement('div'); el.className='pin '+(p.kind==='origin'?'origin':''); el.textContent=p.kind==='origin'?'پ':p.order;
                                   const marker=L.marker(ll,{icon:L.divIcon({html:el.outerHTML,className:'',iconSize:[30,30],iconAnchor:[15,15]})}).addTo(map);
                                   marker.bindPopup(p.title);
                                 });
-                                if(line.length>1)L.polyline(line,{color:'#0336ff',weight:4,opacity:.75,dashArray:'8 8'}).addTo(map);
+                                if(roadGeometry.length>1){
+                                  const roadLine=roadGeometry.map(p=>[p[0],p[1]]);
+                                  L.polyline(roadLine,{color:'#0336ff',weight:5,opacity:.85}).addTo(map);
+                                  roadLine.forEach(p=>bounds.push(p));
+                                } else if(points.length>1){
+                                  L.polyline(points.map(p=>[p.lat,p.lon]),{color:'#8a94a8',weight:3,opacity:.7,dashArray:'8 8'}).addTo(map);
+                                }
                                 if(bounds.length)map.fitBounds(bounds,{padding:[28,28],maxZoom:15});
                                 </script></body></html>
                             """.trimIndent()
