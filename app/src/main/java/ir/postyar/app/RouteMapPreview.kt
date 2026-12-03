@@ -30,6 +30,12 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal data class CourierMapLocation(
+    val latitude: Double,
+    val longitude: Double,
+    val isLive: Boolean
+)
+
 internal data class RouteMapStop(
     val title: String,
     val latitude: Double,
@@ -46,7 +52,7 @@ internal fun RouteMapPreviewDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val courierLocation = remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    val courierLocation = remember { mutableStateOf<CourierMapLocation?>(null) }
     DisposableEffect(context) {
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -55,7 +61,7 @@ internal fun RouteMapPreviewDialog(
             override fun onLocationChanged(location: Location) {
                 val lat = location.latitude
                 val lon = location.longitude
-                if (isValidCoordinate(lat, lon)) courierLocation.value = lat to lon
+                if (isValidCoordinate(lat, lon)) courierLocation.value = CourierMapLocation(lat, lon, isLive = true)
             }
         }
         val activeProviders = buildList {
@@ -65,7 +71,9 @@ internal fun RouteMapPreviewDialog(
         activeProviders.forEach { provider ->
             runCatching {
                 @Suppress("MissingPermission")
-                manager.getLastKnownLocation(provider)?.let(listener::onLocationChanged)
+                manager.getLastKnownLocation(provider)?.takeIf { cached -> System.currentTimeMillis() - cached.time in 0..120_000L }?.let { cached ->
+                    if (isValidCoordinate(cached.latitude, cached.longitude)) courierLocation.value = CourierMapLocation(cached.latitude, cached.longitude, isLive = false)
+                }
                 @Suppress("MissingPermission")
                 manager.requestLocationUpdates(provider, 3000L, 5f, listener, Looper.getMainLooper())
             }
@@ -109,9 +117,9 @@ internal fun RouteMapPreviewDialog(
                 Text(
                     courierLocation.value?.let { current ->
                         val next = stops.firstOrNull()
-                        val distance = next?.let { distanceMeters(current.first, current.second, it.latitude, it.longitude) }
-                        if (distance != null) "موقعیت زنده پستچی فعال است؛ فاصله مستقیم تا توقف بعدی: " + if (distance >= 1000) String.format(java.util.Locale("fa", "IR"), "%.1f کیلومتر", distance / 1000) else String.format(java.util.Locale("fa", "IR"), "%.0f متر", distance)
-                        else "موقعیت زنده پستچی فعال است"
+                        val distance = next?.let { distanceMeters(current.latitude, current.longitude, it.latitude, it.longitude) }
+                        if (distance != null) (if (current.isLive) "موقعیت زنده پستچی" else "آخرین موقعیت ثبت‌شده پستچی") + "؛ فاصله مستقیم تا توقف بعدی: " + if (distance >= 1000) String.format(java.util.Locale("fa", "IR"), "%.1f کیلومتر", distance / 1000) else String.format(java.util.Locale("fa", "IR"), "%.0f متر", distance)
+                        else if (current.isLive) "موقعیت زنده پستچی فعال است" else "آخرین موقعیت ثبت‌شده پستچی نمایش داده می‌شود"
                     } ?: "در انتظار دریافت موقعیت GPS پستچی…",
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.bodySmall
@@ -126,7 +134,7 @@ internal fun RouteMapPreviewDialog(
                             webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView, url: String?) {
                                     courierLocation.value?.let { current ->
-                                        view.evaluateJavascript("window.updateCourier(${current.first},${current.second})", null)
+                                        view.evaluateJavascript("window.updateCourier(${current.latitude},${current.longitude},${current.isLive})", null)
                                     }
                                 }
                             }
@@ -134,7 +142,7 @@ internal fun RouteMapPreviewDialog(
                                 <!doctype html>
                                 <html lang="fa"><head><meta name="viewport" content="width=device-width, initial-scale=1.0">
                                 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-                                <style>html,body,#map{height:100%;margin:0;font-family:sans-serif}.pin{background:#0336ff;color:white;border:2px solid white;border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-weight:bold;box-shadow:0 2px 7px #555}.origin{background:#16a36a}.courier{background:#ef7b24}.leaflet-popup-content{direction:rtl;text-align:right}</style>
+                                <style>html,body,#map{height:100%;margin:0;font-family:sans-serif}.pin{background:#0336ff;color:white;border:2px solid white;border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-weight:bold;box-shadow:0 2px 7px #555}.origin{background:#16a36a}.courier{background:#9a6a45}.courier.live{background:#ef7b24}.leaflet-popup-content{direction:rtl;text-align:right}</style>
                                 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head>
                                 <body><div id="map"></div><script>
                                 const points=$pointsJson;
@@ -143,13 +151,13 @@ internal fun RouteMapPreviewDialog(
                                 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
                                 const bounds=[];
                                 let courierMarker=null;
-                                window.updateCourier=(lat,lon)=>{
+                                window.updateCourier=(lat,lon,isLive)=>{
                                   const ll=[lat,lon];
                                   if(!courierMarker){
-                                    const el=document.createElement('div'); el.className='pin courier'; el.textContent='ش';
+                                    const el=document.createElement('div'); el.className='pin courier '+(isLive?'live':''); el.textContent='ش';
                                     courierMarker=L.marker(ll,{icon:L.divIcon({html:el.outerHTML,className:'',iconSize:[30,30],iconAnchor:[15,15]})}).addTo(map);
-                                    courierMarker.bindPopup('موقعیت زنده پستچی');
-                                  } else courierMarker.setLatLng(ll);
+                                    courierMarker.bindPopup(isLive?'موقعیت زنده پستچی':'آخرین موقعیت ثبت‌شده پستچی');
+                                  } else { courierMarker.setLatLng(ll); courierMarker.setPopupContent(isLive?'موقعیت زنده پستچی':'آخرین موقعیت ثبت‌شده پستچی'); }\n                                    courierMarker.setIcon(L.divIcon({html:'<div class="pin courier '+(isLive?'live':'')+'">ش</div>',className:'',iconSize:[30,30],iconAnchor:[15,15]}));
                                 };
                                 points.forEach(p=>{
                                   const ll=[p.lat,p.lon]; bounds.push(ll);
