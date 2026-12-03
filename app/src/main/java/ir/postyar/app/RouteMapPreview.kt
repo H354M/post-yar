@@ -180,7 +180,7 @@ internal fun RouteMapPreviewDialog(
                     },
                     update = { webView ->
                         courierLocation.value?.let { current ->
-                            webView.evaluateJavascript("window.updateCourier(${current.first},${current.second})", null)
+                            webView.evaluateJavascript("window.updateCourier(${current.latitude},${current.longitude},${current.isLive})", null)
                         }
                     }
                 )
