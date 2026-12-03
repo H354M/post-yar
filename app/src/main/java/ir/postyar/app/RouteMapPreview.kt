@@ -157,7 +157,8 @@ internal fun RouteMapPreviewDialog(
                                     const el=document.createElement('div'); el.className='pin courier '+(isLive?'live':''); el.textContent='ش';
                                     courierMarker=L.marker(ll,{icon:L.divIcon({html:el.outerHTML,className:'',iconSize:[30,30],iconAnchor:[15,15]})}).addTo(map);
                                     courierMarker.bindPopup(isLive?'موقعیت زنده پستچی':'آخرین موقعیت ثبت‌شده پستچی');
-                                  } else { courierMarker.setLatLng(ll); courierMarker.setPopupContent(isLive?'موقعیت زنده پستچی':'آخرین موقعیت ثبت‌شده پستچی'); }\n                                    courierMarker.setIcon(L.divIcon({html:'<div class="pin courier '+(isLive?'live':'')+'">ش</div>',className:'',iconSize:[30,30],iconAnchor:[15,15]}));
+                                  } else { courierMarker.setLatLng(ll); courierMarker.setPopupContent(isLive?'موقعیت زنده پستچی':'آخرین موقعیت ثبت‌شده پستچی'); }
+                                    courierMarker.setIcon(L.divIcon({html:'<div class="pin courier '+(isLive?'live':'')+'">ش</div>',className:'',iconSize:[30,30],iconAnchor:[15,15]}));
                                 };
                                 points.forEach(p=>{
                                   const ll=[p.lat,p.lon]; bounds.push(ll);
