@@ -99,6 +99,23 @@ class RouteOptimizerTest {
         assertEquals(null, parseCachedCoordinate("35.7,Infinity"))
     }
 
+    @Test
+    fun roadMatrixOptimizerHandlesMaximumNinetyNineStopsExactlyOnce() {
+        val stopCount = 99
+        val costs = Array(stopCount + 1) { row ->
+            DoubleArray(stopCount + 1) { column ->
+                if (row == column) 0.0 else 1.0
+            }
+        }
+
+        val route = optimizeRoadMatrix(costs, stopCount)
+
+        assertEquals(stopCount, route.size)
+        assertEquals((0 until stopCount).toSet(), route.toSet())
+        assertEquals(stopCount, route.distinct().size)
+        assertTrue(matrixRouteCost(costs, route).isFinite())
+    }
+
     private fun point(id: Int, latitude: Double, longitude: Double) = RoutePoint(
         Delivery(
             id = id,
