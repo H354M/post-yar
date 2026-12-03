@@ -1212,6 +1212,8 @@ private fun ParcelScreen(
     }
     var showMultiRouteOptions by remember { mutableStateOf(false) }
     var optimizedStops by remember { mutableStateOf<List<Delivery>>(emptyList()) }
+    var routeOrigin by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var showRouteMap by remember { mutableStateOf(false) }
     var isOptimizingRoute by remember { mutableStateOf(false) }
     var routeOptimizationMessage by remember { mutableStateOf<String?>(null) }
     var unresolvedRouteDeliveries by remember { mutableStateOf<List<Delivery>>(emptyList()) }
@@ -1244,6 +1246,7 @@ private fun ParcelScreen(
             val result = optimizeDeliveryRoute(context, selected)
             result.updatedDeliveries.forEach(onSaveEdit)
             optimizedStops = result.orderedStops
+            routeOrigin = result.originLatitude to result.originLongitude
             unresolvedRouteDeliveries = result.unresolvedDeliveries
             routeOptimizationMessage = result.message
             showMultiRouteOptions = true
@@ -1529,6 +1532,17 @@ private fun ParcelScreen(
                     if (optimizedStops.isNotEmpty()) Text("مسیریابی جاده‌ای به‌صورت خودکار انجام می‌شود؛ در صورت قطع سرویس، برنامه از روش جایگزین استفاده می‌کند. ترافیک زنده در این برآورد لحاظ نمی‌شود.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     Text("برای جلوگیری از محدودیت برنامه‌های نقشه، هر توقف جداگانه باز می‌شود. بعد از پایان هر تحویل، توقف بعدی را از همین فهرست انتخاب کنید.", color = MutedText, style = MaterialTheme.typography.bodySmall)
                     Text("مسیر انتخاب‌شده: ${chosenStops.size} توقف", color = PostBlue, fontWeight = FontWeight.SemiBold)
+                    if (routeOrigin != null && chosenStops.any { isValidCoordinate(it.latitude, it.longitude) }) {
+                        OutlinedButton(
+                            onClick = { showRouteMap = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Outlined.LocationOn, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("نمایش نقشه مسیر داخل پست‌یار")
+                        }
+                    }
                     val missionTotal = maxOf(routeInitialStopCount, chosenStops.size)
                     val completedStops = (missionTotal - chosenStops.size).coerceIn(0, missionTotal)
                     if (missionTotal > 0) {
@@ -1603,6 +1617,31 @@ private fun ParcelScreen(
     }
 
     
+
+    if (showRouteMap) {
+        routeOrigin?.let { origin ->
+            val mapStops = optimizedStops.mapIndexedNotNull { index, stop ->
+                val lat = stop.latitude
+                val lon = stop.longitude
+                if (isValidCoordinate(lat, lon)) RouteMapStop(
+                    title = stop.recipient.ifBlank { "توقف ${index + 1}" },
+                    latitude = lat!!,
+                    longitude = lon!!,
+                    order = index + 1
+                ) else null
+            }
+            if (mapStops.isNotEmpty()) {
+                RouteMapPreviewDialog(
+                    originLatitude = origin.first,
+                    originLongitude = origin.second,
+                    stops = mapStops,
+                    onDismiss = { showRouteMap = false }
+                )
+            } else {
+                showRouteMap = false
+            }
+        } ?: run { showRouteMap = false }
+    }
 
     if (showAddDialog) {
         AddParcelDialog(
