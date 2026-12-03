@@ -116,6 +116,20 @@ class RouteOptimizerTest {
         assertTrue(matrixRouteCost(costs, route).isFinite())
     }
 
+    @Test
+    fun roadGeometryParserReadsGeoJsonCoordinatesAsLatitudeLongitude() {
+        val response = """{"code":"Ok","routes":[{"geometry":{"type":"LineString","coordinates":[[51.4,35.7],[51.5,35.8]]}}]}"""
+        assertEquals(listOf(35.7 to 51.4, 35.8 to 51.5), parseRoadGeometry(response))
+    }
+
+    @Test
+    fun roadGeometryParserRejectsInvalidCoordinatesAndMissingRoutes() {
+        val invalid = """{"code":"Ok","routes":[{"geometry":{"type":"LineString","coordinates":[[181,35.7]]}}]}"""
+        val missing = """{"code":"NoRoute","routes":[]}"""
+        assertTrue(runCatching { parseRoadGeometry(invalid) }.isFailure)
+        assertTrue(runCatching { parseRoadGeometry(missing) }.isFailure)
+    }
+
     private fun point(id: Int, latitude: Double, longitude: Double) = RoutePoint(
         Delivery(
             id = id,
