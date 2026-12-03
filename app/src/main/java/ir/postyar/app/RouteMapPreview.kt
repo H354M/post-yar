@@ -53,6 +53,7 @@ internal fun RouteMapPreviewDialog(
 ) {
     val context = LocalContext.current
     val courierLocation = remember { mutableStateOf<CourierMapLocation?>(null) }
+    val followCourier = remember { mutableStateOf(true) }
     DisposableEffect(context) {
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -110,6 +111,9 @@ internal fun RouteMapPreviewDialog(
         title = { Text("نقشه مسیر مأموریت") },
         text = {
             androidx.compose.foundation.layout.Column {
+                TextButton(onClick = { followCourier.value = !followCourier.value }) {
+                    Text(if (followCourier.value) "دنبال‌کردن پستچی: روشن" else "دنبال‌کردن پستچی: خاموش")
+                }
                 Text(
                     if (roadGeometry.isNotEmpty()) "خط آبی مسیر واقعی خیابانی محاسبه‌شده را نشان می‌دهد؛ برای راهنمایی لحظه‌ای و پیچ‌ها از مسیریاب انتخابی استفاده کنید." else "نقطه شروع و نشانگرهای شماره‌دار ترتیب توقف‌ها را نشان می‌دهند. به دلیل در دسترس نبودن هندسه جاده‌ای، اتصال نقاط صرفاً نمایشی است.",
                     style = MaterialTheme.typography.bodySmall
@@ -133,6 +137,7 @@ internal fun RouteMapPreviewDialog(
                             webChromeClient = WebChromeClient()
                             webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView, url: String?) {
+                                    view.evaluateJavascript("window.setFollowCourier(${followCourier.value})", null)
                                     courierLocation.value?.let { current ->
                                         view.evaluateJavascript("window.updateCourier(${current.latitude},${current.longitude},${current.isLive})", null)
                                     }
@@ -151,6 +156,11 @@ internal fun RouteMapPreviewDialog(
                                 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
                                 const bounds=[];
                                 let courierMarker=null;
+                                let followCourier=true;
+                                window.setFollowCourier=(enabled)=>{
+                                  followCourier=!!enabled;
+                                  if(followCourier && courierMarker) map.panTo(courierMarker.getLatLng(),{animate:true,duration:.5});
+                                };
                                 window.updateCourier=(lat,lon,isLive)=>{
                                   const ll=[lat,lon];
                                   if(!courierMarker){
@@ -159,6 +169,7 @@ internal fun RouteMapPreviewDialog(
                                     courierMarker.bindPopup(isLive?'موقعیت زنده پستچی':'آخرین موقعیت ثبت‌شده پستچی');
                                   } else { courierMarker.setLatLng(ll); courierMarker.setPopupContent(isLive?'موقعیت زنده پستچی':'آخرین موقعیت ثبت‌شده پستچی'); }
                                     courierMarker.setIcon(L.divIcon({html:'<div class="pin courier '+(isLive?'live':'')+'">ش</div>',className:'',iconSize:[30,30],iconAnchor:[15,15]}));
+                                  if(followCourier) map.panTo(ll,{animate:true,duration:.5});
                                 };
                                 points.forEach(p=>{
                                   const ll=[p.lat,p.lon]; bounds.push(ll);
@@ -180,6 +191,7 @@ internal fun RouteMapPreviewDialog(
                         }
                     },
                     update = { webView ->
+                        webView.evaluateJavascript("window.setFollowCourier(${followCourier.value})", null)
                         courierLocation.value?.let { current ->
                             webView.evaluateJavascript("window.updateCourier(${current.latitude},${current.longitude},${current.isLive})", null)
                         }
